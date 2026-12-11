@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+.DS_Store
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
+.uv-cache/
+.uv-python/
+.uv-python-bin/
+.env

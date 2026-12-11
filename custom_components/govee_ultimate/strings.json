@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Govee Ultimate",
+        "description": "Add a hub for this Home Assistant installation."
+      }
+    },
+    "abort": {
+      "already_configured": "Govee Ultimate is already configured."
+    }
+  }
+}
