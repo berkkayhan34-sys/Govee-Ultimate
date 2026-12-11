@@ -6,8 +6,8 @@ Order and acceptance come from §13 of the design specification and
 
 | ID | Status | Requirement and acceptance |
 | --- | --- | --- |
-| P0.1 | in_progress | Provide the installable integration, deterministic metadata generation and the single-hub flow. Pass lint and tests for creation, duplicate rejection and lifecycle. |
-| P0.2 | planned | Pass `hassfest`, `hacs` and `tests` on GitHub. Install from the custom repository on a test instance and verify one hub entry. |
+| P0.1 | complete | Integration scaffold, deterministic metadata generation and single-hub flow implemented. Lint, metadata checks, and hub creation, duplicate rejection and lifecycle tests passed in [CI](https://github.com/berkkayhan34-sys/Govee-Ultimate/actions/runs/48861922866). |
+| P0.2 | in_progress | Pass `hassfest`, `hacs` and `tests` on GitHub. Install from the custom repository on a test instance and verify one hub entry. |
 | P1.1 | planned | R-DEV, R-CTL. Verify LAN power, brightness, RGB and white on H60A6, H80A4 and H612F. Pass scenarios 1, 2, 3 and 7. Observe no unintended turn-on for 24 hours with the dashboard and a second-light automation active. |
 | P2.1 | planned | R-SCN-1, R-SEG. Verify independent H60A6 ring and center, animated Ocean scene and recovery from an interrupted upload. Test proxy support if a proxy is available. |
 | P3.1 | planned | R-SCN-2, R-MUS. Verify the owner's selected DIY scene, invalid-key repair and compliance with cloud rate limits. Document local DIY findings. |
