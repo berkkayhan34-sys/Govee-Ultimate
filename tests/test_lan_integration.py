@@ -2,7 +2,7 @@
 """Drive the Home Assistant light platform using a fake LAN boundary."""
 
 from ipaddress import IPv4Address
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
@@ -58,3 +58,9 @@ async def test_discovery_and_light_services(hass: HomeAssistant, monkeypatch) ->
     )
     assert (state := hass.states.get(entity_id)) is not None
     assert state.state == STATE_OFF
+
+    monkeypatch.setattr(runtime.hub, "scan", Mock(side_effect=OSError))
+    monkeypatch.setattr(runtime.hub, "read", AsyncMock(return_value=on))
+    await runtime.poll()
+    assert (state := hass.states.get(entity_id)) is not None
+    assert state.state == STATE_ON

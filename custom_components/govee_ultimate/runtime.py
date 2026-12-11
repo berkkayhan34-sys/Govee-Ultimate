@@ -45,6 +45,7 @@ class Runtime:
         self._listeners: set[Callable[[LightSession], None]] = set()
         self._ranges = ranges
         self._poll_task: asyncio.Task | None = None
+        self._scan_failed = False
 
     def temperature_range(self, sku: str) -> tuple[int, int]:
         """Use the published LAN range unless the SKU has a narrower range."""
@@ -87,8 +88,15 @@ class Runtime:
 
     async def poll(self) -> None:
         """Read all discovered lights without writing any light state."""
-        self.hub.scan()
-        await asyncio.sleep(SCAN_RESPONSE_WINDOW)
+        try:
+            self.hub.scan()
+        except OSError:
+            if not self._scan_failed:
+                _LOGGER.warning("Govee LAN discovery could not send a scan")
+            self._scan_failed = True
+        else:
+            self._scan_failed = False
+            await asyncio.sleep(SCAN_RESPONSE_WINDOW)
         async with asyncio.TaskGroup() as group:
             for device in tuple(self.devices.values()):
                 group.create_task(self._refresh(device))
@@ -104,17 +112,9 @@ class Runtime:
     async def run(self) -> None:
         """Run staggered status polls while the integration is active."""
         loop = asyncio.get_running_loop()
-        scan_failed = False
         while True:
             started = loop.time()
-            try:
-                await self.poll()
-            except OSError:
-                if not scan_failed:
-                    _LOGGER.warning("Govee LAN discovery could not send a scan")
-                scan_failed = True
-            else:
-                scan_failed = False
+            await self.poll()
             await asyncio.sleep(max(0, started + random.uniform(10, 15) - loop.time()))
 
     def start(self, entry: GoveeConfigEntry, hass: HomeAssistant) -> None:
