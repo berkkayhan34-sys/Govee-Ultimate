@@ -51,8 +51,10 @@ async def test_discovery_and_light_services(hass: HomeAssistant, monkeypatch) ->
     await hass.services.async_call(
         LIGHT_DOMAIN, "turn_on", {"entity_id": entity_id}, blocking=True
     )
-    assert hass.states[entity_id].state == STATE_ON
+    assert (state := hass.states.get(entity_id)) is not None
+    assert state.state == STATE_ON
     await hass.services.async_call(
         LIGHT_DOMAIN, "turn_off", {"entity_id": entity_id}, blocking=True
     )
-    assert hass.states[entity_id].state == STATE_OFF
+    assert (state := hass.states.get(entity_id)) is not None
+    assert state.state == STATE_OFF

@@ -25,7 +25,7 @@ class SimulatedFixture(asyncio.DatagramProtocol):
         self.transport.sendto(RESPONSE, addr)
 
 
-async def test_reads_status_over_loopback(monkeypatch):
+async def test_reads_status_over_loopback(monkeypatch, socket_enabled):
     """Send a real UDP query and resolve the pending read with the reply."""
     loop = asyncio.get_running_loop()
     transport, fixture = await loop.create_datagram_endpoint(
