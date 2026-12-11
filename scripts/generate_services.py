@@ -17,14 +17,22 @@ def main() -> int:
     parser.add_argument("--check", action="store_true")
     check = parser.parse_args().check
 
-    source = run_path(str(INTEGRATION / "spec.py"))["CONFIG_TEXT"]
+    metadata = run_path(str(INTEGRATION / "spec.py"))
+    source = metadata["CONFIG_TEXT"]
     stale = []
     for language, (title, description, duplicate) in source.items():
+        transport, result = metadata["DEVICE_TEXT"][language]
         strings = {
             "config": {
                 "step": {"user": {"title": title, "description": description}},
                 "abort": {"already_configured": duplicate},
-            }
+            },
+            "entity": {
+                "sensor": {
+                    "active_transport": {"name": transport},
+                    "last_command_result": {"name": result},
+                }
+            },
         }
         contents = json.dumps(strings, ensure_ascii=False, indent=2) + "\n"
         paths = [INTEGRATION / "translations" / f"{language}.json"]

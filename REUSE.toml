@@ -8,6 +8,7 @@ path = [
     "custom_components/govee_ultimate/strings.json",
     "custom_components/govee_ultimate/translations/*.json",
     "custom_components/govee_ultimate/brand/icon.png",
+    "custom_components/govee_ultimate/catalogue/*.json",
     "uv.lock",
 ]
 precedence = "aggregate"

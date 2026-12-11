@@ -13,3 +13,8 @@ CONFIG_TEXT = {
         "Govee Ultimate zaten yapılandırılmış.",
     ),
 }
+
+DEVICE_TEXT = {
+    "en": ("Active transport", "Last command result"),
+    "tr": ("Etkin bağlantı yolu", "Son komut sonucu"),
+}

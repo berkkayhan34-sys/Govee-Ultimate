@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 [project]
 name = "govee-ultimate"
-version = "0.1.0"
+version = "0.2.0"
 requires-python = ">=3.14.2,<3.15"
 license = "GPL-3.0-or-later"
 
@@ -12,7 +12,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
+pythonpath = [".", "custom_components/govee_ultimate"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 

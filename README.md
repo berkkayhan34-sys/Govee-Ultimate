@@ -5,8 +5,12 @@ An unofficial Home Assistant integration for local-first control of Govee lighti
 
 ## Current development scope
 
-Phase 0 provides a single installable hub entry. Lighting control starts in Phase 1.
-See the [roadmap](docs/roadmap.md) for implementation and acceptance status.
+The integration uses a single hub entry. Phase 1 adds LAN discovery, power,
+brightness, RGB and white control, confirmed device state and diagnostics.
+Enable LAN Control in the Govee Home settings for each fixture. A hub whose
+UDP port 4002 is already in use reports a setup error.
+
+See the [roadmap](docs/roadmap.md) for implementation and hardware acceptance.
 
 ## Test installation
 

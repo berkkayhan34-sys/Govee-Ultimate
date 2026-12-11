@@ -9,5 +9,15 @@
     "abort": {
       "already_configured": "Govee Ultimate is already configured."
     }
+  },
+  "entity": {
+    "sensor": {
+      "active_transport": {
+        "name": "Active transport"
+      },
+      "last_command_result": {
+        "name": "Last command result"
+      }
+    }
   }
 }

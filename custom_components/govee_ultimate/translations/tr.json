@@ -9,5 +9,15 @@
     "abort": {
       "already_configured": "Govee Ultimate zaten yapılandırılmış."
     }
+  },
+  "entity": {
+    "sensor": {
+      "active_transport": {
+        "name": "Etkin bağlantı yolu"
+      },
+      "last_command_result": {
+        "name": "Son komut sonucu"
+      }
+    }
   }
 }

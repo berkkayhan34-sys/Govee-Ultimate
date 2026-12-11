@@ -1,10 +1,18 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Architecture
 
-Phase 0 implements the Home Assistant config flow and entry lifecycle. One
-installation gets one stable hub entry, with empty data. A repeat flow is
-aborted by the config-entry system. Setup and unload carry no device or
-network side effects.
+One installation gets one stable hub entry. A repeat flow is aborted by
+the config-entry system. Each entry owns a UDP listener, a read-only
+discovery and status poll task, and the entity platforms. Unloading stops
+polls and releases the socket.
+
+The LAN transport dispatches responses only from a discovered address
+or to an outstanding status request. One session serializes each light's
+commands. The session verifies requested fields after sending, retries
+at most once, and drops old polls and retries when a newer command or
+changed endpoint supersedes them. UDP status has no request identifier.
+The integration reports timeouts and confirmation failures without
+inventing device state.
 
 ## Planned boundaries
 

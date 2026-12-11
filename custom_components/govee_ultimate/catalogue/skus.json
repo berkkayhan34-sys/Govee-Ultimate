@@ -1,0 +1,5 @@
+{
+  "H60A6": {"min_kelvin": 2700, "max_kelvin": 6500},
+  "H80A4": {"min_kelvin": 2000, "max_kelvin": 9000},
+  "H612F": {"min_kelvin": 2800, "max_kelvin": 9000}
+}

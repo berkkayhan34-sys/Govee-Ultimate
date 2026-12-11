@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Verify the actual Home Assistant config-entry flow and lifecycle."""
 
+import pytest
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.govee_ultimate.const import DOMAIN
+
+pytestmark = pytest.mark.usefixtures("isolate_govee_network")
 
 
 async def test_hub_can_be_added_once_and_recreated(hass: HomeAssistant) -> None:

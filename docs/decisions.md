@@ -36,8 +36,9 @@ başlangıç kararları.
 
 ## Faz girdileri
 
-- Faz 1: Resmî LAN PDF’i henüz elde değil. Paketleri birincil kaynaklar veya
-  cihaz yakalamasıyla doğrula ve `docs/protocol.md` dosyasına kaydet.
+- Faz 1: Govee’nin çevrimiçi LAN kılavuzu temel protokol için birincil
+  kaynaktır. Paketleri kılavuz, doğrulanmış kaynak kod veya cihaz
+  yakalamasıyla destekle ve `docs/protocol.md` dosyasına kaydet.
 - Faz 2: Hangi cihazların Bluetooth menzilinde olduğu donanım çalışmasında
   belirlenir.
 - Faz 5: Pano çalışmasından önce Govee Home ekran görüntülerini sahibinden iste.
