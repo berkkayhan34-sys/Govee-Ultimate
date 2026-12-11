@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+version = 1
+
+[[annotations]]
+path = [
+    "hacs.json",
+    "custom_components/govee_ultimate/manifest.json",
+    "custom_components/govee_ultimate/strings.json",
+    "custom_components/govee_ultimate/translations/*.json",
+    "custom_components/govee_ultimate/brand/icon.png",
+    "uv.lock",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Govee Ultimate contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
