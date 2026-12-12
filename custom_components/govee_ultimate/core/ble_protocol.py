@@ -9,6 +9,7 @@ from .lan_protocol import RGB
 RING_MASK = 0x0FFF
 CENTER_MASK = 0x1000
 FIXTURE_MASK = RING_MASK | CENTER_MASK
+MAX_SCENE_BYTES = 4096
 
 
 def segment_color(mask: int, rgb: RGB) -> bytes:
@@ -25,8 +26,7 @@ def segment_color(mask: int, rgb: RGB) -> bytes:
 
 def legacy_scene(code: int, parameters: bytes) -> tuple[bytes, ...]:
     """Encode a legacy length-tagged A3 upload followed by its activation frame."""
-    if type(code) is not int or not 0 <= code <= 0xFFFF:
-        raise ValueError("Invalid BLE scene code")
+    activation = _scene_activation(code)
     if (
         not 3 <= len(parameters) <= 15 + 254 * 17
         or parameters[0] not in (0x50, 0x58)
@@ -41,10 +41,41 @@ def legacy_scene(code: int, parameters: bytes) -> tuple[bytes, ...]:
     for index, chunk in enumerate(tails, 1):
         sequence = 0xFF if index == len(tails) else index
         frames.append(_frame(bytes([0xA3, sequence]) + chunk))
-    frames.append(_frame(b"\x33\x05\x04" + code.to_bytes(2, "little")))
+    frames.append(activation)
     return tuple(frames)
 
 
+def h60a6_scene(code: int, parameters: bytes) -> tuple[bytes, ...]:
+    """Select H60A6 A3 or extended A4 framing from the catalogue header."""
+    if not 3 <= len(parameters) <= MAX_SCENE_BYTES or parameters[0] not in (0x50, 0x58):
+        raise ValueError("Invalid H60A6 scene parameters")
+    if int.from_bytes(parameters[1:3], "little") == len(parameters) - 3:
+        return legacy_scene(code, parameters)
+    if parameters[1] != 0x20:
+        raise ValueError("Unsupported H60A6 scene header")
+
+    payload = bytes([0x58]) + parameters[1:]
+    chunks = [payload[start : start + 240] for start in range(237, len(payload), 240)]
+    if not chunks:
+        chunks.append(b"")
+    packet_count = len(chunks) + 1
+    initial = b"\xa4\x00\x00\x01" + packet_count.to_bytes(2, "little")
+    packets = [_checksum(initial + payload[:237])]
+    for index, chunk in enumerate(chunks, start=1):
+        sequence = 0xFFFF if index == len(chunks) else index
+        packets.append(_checksum(b"\xa4" + sequence.to_bytes(2, "little") + chunk))
+    return (*packets, _scene_activation(code))
+
+
+def _scene_activation(code: int) -> bytes:
+    if type(code) is not int or not 0 <= code <= 0xFFFF:
+        raise ValueError("Invalid BLE scene code")
+    return _frame(b"\x33\x05\x04" + code.to_bytes(2, "little"))
+
+
+def _checksum(payload: bytes) -> bytes:
+    return payload + bytes([reduce(xor, payload)])
+
+
 def _frame(payload: bytes) -> bytes:
-    padded = payload.ljust(19, b"\0")
-    return padded + bytes([reduce(xor, padded)])
+    return _checksum(payload.ljust(19, b"\0"))

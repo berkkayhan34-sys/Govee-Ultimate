@@ -104,3 +104,14 @@ scene and `musicMode` as a music capability with typed fields. Ultimate
 accepts only device-advertised snapshot names, music modes and field
 values. Activation uses the same paced control endpoint as DIY.
 See [Govee's device capability reference](https://developer.govee.com/reference/get-you-devices).
+
+For H60A6 multi-layer A4 scenes, the first frame starts with
+`A4 00 00 01`, a little-endian 16-bit total packet count, and at most
+237 bytes of scene data. Continuation frames contain `A4`, a
+little-endian 16-bit index, up to 240 bytes of data and an XOR checksum.
+The last index is `FFFF`. A scene that fits in the first frame still
+gets the empty `A4 FF FF A4` terminator. The scene code follows in the
+existing `33 05 04` activation frame. The design specification
+section 9.3 and the [H60A6 transport reference](https://github.com/steku/govee-h60a6-local)
+describe the framing and pacing. The provider owns Bluetooth pairing,
+encryption and the locked write batch.

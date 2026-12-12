@@ -182,3 +182,54 @@ play_cloud_music:
       required: true
       selector:
         boolean:
+
+set_segments:
+  name: Set H60A6 ring segments
+  description: Set one RGB color on selected ring indices in static RGB mode and verify it over Bluetooth.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    segments:
+      name: Ring indices from 1 to 12
+      required: true
+      example: [1, 4, 8]
+      selector:
+        object:
+    rgb_color:
+      name: RGB color
+      required: true
+      selector:
+        color_rgb:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+play_local_scene:
+  name: Play an H60A6 Bluetooth scene
+  description: Play an exact named H60A6 Local catalogue scene and verify its code on the powered-on fixture.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    scene:
+      name: Exact local catalogue scene name
+      required: true
+      example: "Scene: Ocean"
+      selector:
+        text:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:

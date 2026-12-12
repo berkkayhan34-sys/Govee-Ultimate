@@ -2,6 +2,8 @@
 """Actions that leave the legacy Home Assistant integrations in charge of state."""
 
 import asyncio
+import base64
+from binascii import Error as Base64Error
 from pathlib import Path
 
 import voluptuous as vol
@@ -16,10 +18,13 @@ from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN
 from .core.ble_preview import play_ring, ring_packets
+from .core.ble_protocol import MAX_SCENE_BYTES, h60a6_scene, segment_color
 from .core.effects import RingEffect, parse_ring_effect
 
 H60A6_PROVIDER = "govee_h60a6_local"
 SET_SEGMENT = "set_segment_color"
+SET_SEGMENTS = "set_segments"
+PLAY_LOCAL_SCENE = "play_local_scene"
 PLAY_EFFECT = "play_effect"
 
 _CHANNEL = vol.All(int, vol.Range(min=0, max=255))
@@ -32,6 +37,21 @@ _SEGMENT_SCHEMA = vol.Schema(
         **_TARGET,
         vol.Required("segment"): vol.In(["ring", "center"]),
         vol.Required("rgb_color"): vol.All([_CHANNEL], vol.Length(min=3, max=3)),
+    }
+)
+_SEGMENTS_SCHEMA = vol.Schema(
+    {
+        **_TARGET,
+        vol.Required("segments"): vol.All(
+            [vol.All(int, vol.Range(min=1, max=12))], vol.Length(min=1, max=12)
+        ),
+        vol.Required("rgb_color"): vol.All([_CHANNEL], vol.Length(min=3, max=3)),
+    }
+)
+_LOCAL_SCENE_SCHEMA = vol.Schema(
+    {
+        **_TARGET,
+        vol.Required("scene"): vol.All(cv.string, vol.Length(min=1, max=128)),
     }
 )
 _EFFECT_SCHEMA = vol.Schema(
@@ -90,10 +110,21 @@ class CoexistenceActions:
             supports_response=SupportsResponse.OPTIONAL,
         )
 
+        async_register_admin_service(
+            self.hass, DOMAIN, SET_SEGMENTS, self._set_segments, schema=_SEGMENTS_SCHEMA
+        )
+        async_register_admin_service(
+            self.hass,
+            DOMAIN,
+            PLAY_LOCAL_SCENE,
+            self._play_local_scene,
+            schema=_LOCAL_SCENE_SCHEMA,
+        )
+
     async def close(self) -> None:
         """Signal attached previews to disarm before Home Assistant unloads."""
         self._closing = True
-        for action in (SET_SEGMENT, PLAY_EFFECT):
+        for action in (SET_SEGMENT, SET_SEGMENTS, PLAY_LOCAL_SCENE, PLAY_EFFECT):
             self.hass.services.async_remove(DOMAIN, action)
         active = tuple(self._active.values())
         for stop, _ in active:
@@ -150,9 +181,7 @@ class CoexistenceActions:
     def _ble_client(self, entry: ConfigEntry):
         # This interface is the same provider used for zone writes. A missing
         # status or write method makes the preview unavailable, never LAN fallback.
-        provider = self.hass.data.get(H60A6_PROVIDER, {})
-        coordinator = provider.get("coordinators", {}).get(entry.entry_id)
-        client = getattr(coordinator, "client", None)
+        client = getattr(self._coordinator(entry), "client", None)
         if (
             client is None
             or not getattr(client, "ble_enabled", False)
@@ -165,6 +194,97 @@ class CoexistenceActions:
                 "This H60A6 provider has no available Bluetooth preview connection."
             )
         return client
+
+    def _coordinator(self, entry: ConfigEntry):
+        provider = self.hass.data.get(H60A6_PROVIDER, {})
+        return provider.get("coordinators", {}).get(entry.entry_id)
+
+    async def _set_segments(self, call: ServiceCall) -> None:
+        entity_id = call.data[ATTR_ENTITY_ID]
+        entry = self._target(entity_id)
+        client = self._ble_client(entry)
+        if not self.hass.states.is_state(entity_id, STATE_ON):
+            raise HomeAssistantError(
+                "Turn on the H60A6 before changing its ring segments."
+            )
+        indexes = {value - 1 for value in call.data["segments"]}
+        rgb = tuple(call.data["rgb_color"])
+        packet = segment_color(sum(1 << index for index in indexes), rgb)
+        self._reserve(entity_id)
+        try:
+            async with asyncio.timeout(12):
+                before = await client.async_get_ble_status(timeout=3)
+                if (
+                    before is None
+                    or not before.is_on
+                    or before.color_temp_kelvin
+                    or before.scene_code is not None
+                ):
+                    raise HomeAssistantError("The H60A6 must be in static RGB mode.")
+                await client.ble.async_send_packets([packet])
+                after = await client.async_get_ble_status(timeout=3)
+                if (
+                    after is None
+                    or not after.is_on
+                    or len(after.ring_segments) != 12
+                    or any(
+                        tuple(after.ring_segments[index][1]) != rgb for index in indexes
+                    )
+                ):
+                    raise HomeAssistantError(
+                        "The H60A6 did not confirm the requested ring segment colors."
+                    )
+        except HomeAssistantError:
+            raise
+        except Exception:
+            raise HomeAssistantError(
+                "The Bluetooth segment command could not be confirmed."
+            ) from None
+        finally:
+            self._release(entity_id)
+
+    async def _play_local_scene(self, call: ServiceCall) -> None:
+        entity_id = call.data[ATTR_ENTITY_ID]
+        entry = self._target(entity_id)
+        client = self._ble_client(entry)
+        coordinator = self._coordinator(entry)
+        scene = getattr(coordinator, "scenes", {}).get(call.data["scene"])
+        payload = getattr(scene, "scene_param", None)
+        if not isinstance(payload, str) or not 1 <= len(payload) <= 4 * (
+            (MAX_SCENE_BYTES + 2) // 3
+        ):
+            raise HomeAssistantError(
+                "This scene has no supported local H60A6 catalogue payload."
+            )
+        try:
+            frames = h60a6_scene(
+                scene.scene_code, base64.b64decode(payload, validate=True)
+            )
+        except Base64Error, ValueError, TypeError:
+            raise HomeAssistantError(
+                "The local scene payload is invalid or unsupported."
+            ) from None
+        if not self.hass.states.is_state(entity_id, STATE_ON):
+            raise HomeAssistantError("Turn on the H60A6 before playing a local scene.")
+        self._reserve(entity_id)
+        try:
+            async with asyncio.timeout(25):
+                # Use the provider's locked batch writer for encryption and inter-frame pacing.
+                await client.ble.async_send_packets(list(frames))
+                actual = await client.async_get_ble_status(timeout=3)
+                if actual is None or actual.scene_code != scene.scene_code:
+                    raise HomeAssistantError(
+                        "The H60A6 did not confirm the selected local scene."
+                    )
+                await coordinator.async_refresh_status()
+        except HomeAssistantError:
+            raise
+        except Exception:
+            raise HomeAssistantError(
+                "The local Bluetooth scene could not be confirmed."
+            ) from None
+        finally:
+            self._release(entity_id)
 
     async def _play_effect(self, call: ServiceCall) -> dict[str, int | bool]:
         entity_id = call.data[ATTR_ENTITY_ID]
