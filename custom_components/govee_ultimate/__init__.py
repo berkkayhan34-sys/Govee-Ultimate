@@ -36,7 +36,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> boo
                 "Could not open the Govee LAN listener on UDP port 4002"
             ) from None
         runtime.lan_bound = False
-        _LOGGER.info(
+        _LOGGER.warning(
             "UDP 4002 is occupied; Govee Ultimate actions will coexist without a LAN listener"
         )
 

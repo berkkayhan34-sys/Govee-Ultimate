@@ -64,12 +64,16 @@ async def test_light_action_requires_confirmation_and_resolves_provider(
     entity = er.async_get(hass).async_get_or_create(
         "light", H60A6_PROVIDER, f"{entry.entry_id}_main", config_entry=entry
     )
+    zone = er.async_get(hass).async_get_or_create(
+        "light", H60A6_PROVIDER, f"{entry.entry_id}_center", config_entry=entry
+    )
+    hass.states.async_set(entity.entity_id, "on")
     recorded = []
 
     async def set_segment_provider(call):
         recorded.append(dict(call.data))
 
-    hass.services.async_register(H60A6_PROVIDER, SET_SEGMENT, set_segment_provider)
+    hass.services.async_register("light", "turn_on", set_segment_provider)
     data = {
         "entity_id": entity.entity_id,
         "segment": "center",
@@ -80,9 +84,7 @@ async def test_light_action_requires_confirmation_and_resolves_provider(
     await hass.services.async_call(
         DOMAIN, SET_SEGMENT, {**data, "confirm": True}, blocking=True
     )
-    assert recorded == [
-        {"entry_id": entry.entry_id, "segments": [13], "rgb_color": [10, 20, 30]}
-    ]
+    assert recorded == [{"entity_id": zone.entity_id, "rgb_color": [10, 20, 30]}]
 
     hass.states.async_set(entity.entity_id, "off")
     with pytest.raises(HomeAssistantError, match="Turn on the H60A6"):

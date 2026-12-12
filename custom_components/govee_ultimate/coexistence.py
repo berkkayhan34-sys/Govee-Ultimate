@@ -113,25 +113,27 @@ class CoexistenceActions:
         entity_id = call.data[ATTR_ENTITY_ID]
         entry = self._target(entity_id)
         config = entry.data | entry.options
-        if (
-            not config.get("ble_address")
-            or config.get("transport_mode") not in {"ble_only", "wifi_preferred"}
-            or not self.hass.services.has_service(H60A6_PROVIDER, SET_SEGMENT)
-        ):
+        if not config.get("ble_address") or config.get("transport_mode") not in {
+            "ble_only",
+            "wifi_preferred",
+        }:
             raise HomeAssistantError("Enable Bluetooth for this light in H60A6 Local.")
+        if not self.hass.states.is_state(entity_id, STATE_ON):
+            raise HomeAssistantError(
+                "Turn on the H60A6 before changing a Bluetooth zone."
+            )
+        zone = er.async_get(self.hass).async_get_entity_id(
+            "light", H60A6_PROVIDER, f"{entry.entry_id}_{call.data['segment']}"
+        )
+        if zone is None:
+            raise HomeAssistantError("Enable the requested zone in H60A6 Local.")
         self._reserve(entity_id)
         try:
             async with asyncio.timeout(20):
                 await self.hass.services.async_call(
-                    H60A6_PROVIDER,
-                    SET_SEGMENT,
-                    {
-                        "entry_id": entry.entry_id,
-                        "segments": list(range(1, 13))
-                        if call.data["segment"] == "ring"
-                        else [13],
-                        "rgb_color": call.data["rgb_color"],
-                    },
+                    "light",
+                    "turn_on",
+                    {ATTR_ENTITY_ID: zone, "rgb_color": call.data["rgb_color"]},
                     blocking=True,
                     context=call.context,
                 )

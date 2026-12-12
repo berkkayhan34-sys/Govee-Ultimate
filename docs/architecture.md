@@ -47,7 +47,7 @@ LAN discovery or polling. The current listener keeps device state. A
 reload can retry the native LAN bind after the other owner is removed.
 
 H60A6 actions resolve the main light through the entity registry. The
-Bluetooth action calls the documented H60A6 Local segment service and
+Bluetooth action calls Home Assistant light.turn_on on the provider zone and
 requires its Bluetooth configuration. The bounded LAN preview uses an
 ephemeral send socket, stops on a main-light state change, and disarms
 without replaying a snapshot. The provider still owns the light state.
