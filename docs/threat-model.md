@@ -39,6 +39,13 @@ complete static RGB baseline and confirms restored colors and brightness
 by device readback. It never sends a power command. External state
 changes stop rendering and may supersede the original ring snapshot.
 
+Applying a ring design requires administrator confirmation, a current
+matching RGB baseline and a powered-on fixture. External control can
+still race a multi-packet write. If readback fails, the action reports a
+possible partial update and the editor requires a new read before retry.
+One validated set of twelve RGB triples is stored privately per H60A6
+Local config entry. Loading the saved design has no device side effects.
+
 The Platform client supports only the official HTTPS discovery, scene catalogue
 and device control routes. It sends the key in a request header, disables
 redirects, bounds response size and duration, and suppresses upstream

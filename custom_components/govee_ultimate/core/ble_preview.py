@@ -11,14 +11,18 @@ from .lan_protocol import RGB
 BLACK = (0, 0, 0)
 
 
-def ring_packets(colors: tuple[RGB, ...]) -> list[bytes]:
-    """Group ring segments with identical RGB values into one write per color."""
+def ring_packets(colors: tuple[RGB, ...], *, mask: int = RING_MASK) -> list[bytes]:
+    """Group the selected ring segments into one write per distinct color."""
     if len(colors) != RING_SEGMENTS:
         raise ValueError("Expected the H60A6's complete ring map")
+    if type(mask) is not int or mask & ~RING_MASK:
+        raise ValueError("Expected a mask containing only H60A6 ring segments")
     masks: dict[RGB, int] = {}
     for index, color in enumerate(colors):
-        masks[color] = masks.get(color, 0) | (1 << index)
-    return [segment_color(mask, color) for color, mask in masks.items()]
+        bit = 1 << index
+        if mask & bit:
+            masks[color] = masks.get(color, 0) | bit
+    return [segment_color(bits, color) for color, bits in masks.items()]
 
 
 async def play_ring(

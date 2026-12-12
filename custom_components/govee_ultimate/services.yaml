@@ -218,6 +218,64 @@ play_cloud_music:
       selector:
         boolean:
 
+apply_ring_design:
+  name: Apply an H60A6 ring design
+  description: Apply changed RGB segments after checking the complete original ring, then verify the result over Bluetooth.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+    baseline:
+      name: Current 12 RGB colors in segment order
+      required: true
+      selector:
+        object:
+    colors:
+      name: Desired 12 RGB colors in segment order
+      required: true
+      selector:
+        object:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+save_ring_design:
+  name: Save an H60A6 ring design
+  description: Replace the saved ring design in Home Assistant without writing to the light.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+    colors:
+      name: Desired 12 RGB colors in segment order
+      required: true
+      selector:
+        object:
+    confirm:
+      name: Confirm replacement of the saved design
+      required: true
+      selector:
+        boolean:
+
+load_ring_design:
+  name: Load the saved H60A6 ring design
+  description: Read the saved ring design without writing to the light.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+
 get_segment_state:
   name: Read H60A6 segment colors
   description: Return a fresh static RGB ring and center snapshot over Bluetooth.

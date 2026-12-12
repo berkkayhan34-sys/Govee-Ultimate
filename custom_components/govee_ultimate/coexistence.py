@@ -16,25 +16,43 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 from .core.ble_preview import play_ring, ring_packets
 from .core.ble_protocol import MAX_SCENE_BYTES, h60a6_scene, segment_color
-from .core.effects import RingEffect, parse_ring_effect
+from .core.effects import RING_SEGMENTS, RingEffect, parse_ring_effect
 
 H60A6_PROVIDER = "govee_h60a6_local"
 SET_SEGMENT = "set_segment_color"
 SET_SEGMENTS = "set_segments"
 GET_SEGMENT_STATE = "get_segment_state"
+APPLY_RING = "apply_ring_design"
+SAVE_RING = "save_ring_design"
+LOAD_RING = "load_ring_design"
 PLAY_LOCAL_SCENE = "play_local_scene"
 LIST_LOCAL_SCENES = "list_local_scenes"
 PLAY_EFFECT = "play_effect"
 
-_CHANNEL = vol.All(int, vol.Range(min=0, max=255))
+
+def _channel(value: object) -> int:
+    if type(value) is not int or not 0 <= value <= 255:
+        raise vol.Invalid("Expected an RGB channel from 0 to 255")
+    return value
+
+
+_CHANNEL = _channel
 _TARGET = {
     vol.Required(ATTR_ENTITY_ID): cv.entity_id,
     vol.Required("confirm"): vol.All(bool, vol.In([True])),
 }
+_ENTITY = vol.Schema({vol.Required(ATTR_ENTITY_ID): cv.entity_id})
+_RING_COLORS = vol.Schema(
+    vol.All(
+        [vol.All([_CHANNEL], vol.Length(min=3, max=3))],
+        vol.Length(min=RING_SEGMENTS, max=RING_SEGMENTS),
+    )
+)
 _SEGMENT_SCHEMA = vol.Schema(
     {
         **_TARGET,
@@ -125,7 +143,37 @@ class CoexistenceActions:
             DOMAIN,
             GET_SEGMENT_STATE,
             self._get_segment_state,
-            schema=vol.Schema({vol.Required(ATTR_ENTITY_ID): cv.entity_id}),
+            schema=_ENTITY,
+            supports_response=SupportsResponse.ONLY,
+        )
+        async_register_admin_service(
+            self.hass,
+            DOMAIN,
+            APPLY_RING,
+            self._apply_ring_design,
+            schema=vol.Schema(
+                {
+                    **_TARGET,
+                    vol.Required("baseline"): _RING_COLORS,
+                    vol.Required("colors"): _RING_COLORS,
+                }
+            ),
+            supports_response=SupportsResponse.ONLY,
+        )
+        async_register_admin_service(
+            self.hass,
+            DOMAIN,
+            SAVE_RING,
+            self._save_ring_design,
+            schema=vol.Schema({**_TARGET, vol.Required("colors"): _RING_COLORS}),
+            supports_response=SupportsResponse.ONLY,
+        )
+        async_register_admin_service(
+            self.hass,
+            DOMAIN,
+            LOAD_RING,
+            self._load_ring_design,
+            schema=_ENTITY,
             supports_response=SupportsResponse.ONLY,
         )
         async_register_admin_service(
@@ -151,6 +199,9 @@ class CoexistenceActions:
             SET_SEGMENT,
             SET_SEGMENTS,
             GET_SEGMENT_STATE,
+            APPLY_RING,
+            SAVE_RING,
+            LOAD_RING,
             PLAY_LOCAL_SCENE,
             LIST_LOCAL_SCENES,
             PLAY_EFFECT,
@@ -229,6 +280,19 @@ class CoexistenceActions:
         provider = self.hass.data.get(H60A6_PROVIDER, {})
         return provider.get("coordinators", {}).get(entry.entry_id)
 
+    async def _read_static_ring(self, client):
+        state = await client.async_get_ble_status(timeout=4)
+        if (
+            state is None
+            or not state.is_on
+            or state.color_temp_kelvin
+            or state.scene_code is not None
+        ):
+            raise HomeAssistantError("The H60A6 must be in static RGB mode.")
+        if len(state.ring_segments) != RING_SEGMENTS:
+            raise HomeAssistantError("The H60A6 did not report all 12 ring segments.")
+        return state
+
     async def _get_segment_state(self, call: ServiceCall) -> dict:
         entity_id = call.data[ATTR_ENTITY_ID]
         entry = self._target(entity_id)
@@ -238,22 +302,15 @@ class CoexistenceActions:
         self._reserve(entity_id)
         try:
             async with asyncio.timeout(7):
-                state = await client.async_get_ble_status(timeout=4)
+                state = await self._read_static_ring(client)
+        except HomeAssistantError:
+            raise
         except Exception:
             raise HomeAssistantError(
                 "The H60A6 did not return a Bluetooth segment status."
             ) from None
         finally:
             self._release(entity_id)
-        if (
-            state is None
-            or not state.is_on
-            or state.color_temp_kelvin
-            or state.scene_code is not None
-        ):
-            raise HomeAssistantError("The H60A6 must be in static RGB mode.")
-        if len(state.ring_segments) != 12:
-            raise HomeAssistantError("The H60A6 did not report all 12 ring segments.")
         registry = er.async_get(self.hass)
         center_id = registry.async_get_entity_id(
             "light", H60A6_PROVIDER, f"{entry.entry_id}_center"
@@ -273,6 +330,105 @@ class CoexistenceActions:
                 else None
             ),
         }
+
+    async def _apply_ring_design(self, call: ServiceCall) -> dict[str, int]:
+        entity_id = call.data[ATTR_ENTITY_ID]
+        entry = self._target(entity_id)
+        client = self._ble_client(entry)
+        if not self.hass.states.is_state(entity_id, STATE_ON):
+            raise HomeAssistantError(
+                "Turn on the H60A6 before applying its ring design."
+            )
+        baseline = tuple(tuple(rgb) for rgb in call.data["baseline"])
+        colors = tuple(tuple(rgb) for rgb in call.data["colors"])
+        mask = sum(
+            1 << index
+            for index, (old, new) in enumerate(zip(baseline, colors, strict=True))
+            if old != new
+        )
+        stop, _ = self._reserve(entity_id)
+        writing = False
+        try:
+            async with asyncio.timeout(15):
+                before = await self._read_static_ring(client)
+                if tuple(tuple(rgb) for _, rgb in before.ring_segments) != baseline:
+                    raise HomeAssistantError(
+                        "The ring changed. Read its current colors before applying."
+                    )
+                if (
+                    stop.is_set()
+                    or self._target(entity_id) is not entry
+                    or self._ble_client(entry) is not client
+                    or not self.hass.states.is_state(entity_id, STATE_ON)
+                ):
+                    raise HomeAssistantError(
+                        "The H60A6 changed before the ring design was sent."
+                    )
+                if not mask:
+                    return {"updated_segments": 0}
+                packets = ring_packets(colors, mask=mask)
+                writing = True
+                await client.ble.async_send_packets(packets)
+                after = await self._read_static_ring(client)
+                if tuple(tuple(rgb) for _, rgb in after.ring_segments) != colors:
+                    raise HomeAssistantError(
+                        "The reported ring colors do not match the design."
+                    )
+        except Exception as error:
+            if writing:
+                raise HomeAssistantError(
+                    "The ring design could not be confirmed and may be partially applied. "
+                    "Read the current ring before applying again."
+                ) from None
+            if isinstance(error, HomeAssistantError):
+                raise
+            raise HomeAssistantError(
+                "Could not read the ring before applying the design."
+            ) from None
+        finally:
+            self._release(entity_id)
+        return {"updated_segments": mask.bit_count()}
+
+    def _ring_store(self, entry: ConfigEntry) -> Store:
+        return Store(
+            self.hass,
+            1,
+            f"{DOMAIN}.ring_design.{entry.entry_id}",
+            private=True,
+            atomic_writes=True,
+        )
+
+    async def _load_ring_design(self, call: ServiceCall) -> dict:
+        entity_id = call.data[ATTR_ENTITY_ID]
+        store = self._ring_store(self._target(entity_id))
+        self._reserve(entity_id)
+        try:
+            data = await store.async_load()
+            return {"colors": None if data is None else _RING_COLORS(data["colors"])}
+        except Exception:
+            raise HomeAssistantError(
+                "The stored ring design could not be read."
+            ) from None
+        finally:
+            self._release(entity_id)
+
+    async def _save_ring_design(self, call: ServiceCall) -> dict[str, bool]:
+        entity_id = call.data[ATTR_ENTITY_ID]
+        store = self._ring_store(self._target(entity_id))
+        colors = call.data["colors"]
+        self._reserve(entity_id)
+        try:
+            previous = await store.async_load()
+            if previous is not None:
+                _RING_COLORS(previous["colors"])
+            await store.async_save({"colors": colors})
+            if await store.async_load() != {"colors": colors}:
+                raise OSError("The saved design did not match the request")
+        except Exception:
+            raise HomeAssistantError("The ring design could not be saved.") from None
+        finally:
+            self._release(entity_id)
+        return {"saved": True}
 
     async def _list_local_scenes(
         self, call: ServiceCall

@@ -10,6 +10,7 @@
   const sceneDetailPage = "gv-scene-detail";
   const diyPage = "gv-diy";
   const segmentPage = "gv-segments";
+  const ringDesignPage = "gv-ring-design";
   const effectPage = "gv-effects";
   const musicPage = "gv-music";
   const favoriteCategory = Symbol("favorites");
@@ -46,6 +47,23 @@
     gv_reading_segments: "Reading colors over Bluetooth…",
     gv_segment_read_failed: "Could not read colors. Check Bluetooth and switch the light to static RGB.",
     gv_segment_update_failed: "Could not confirm the color change.",
+    gv_ring_design: "Ring design",
+    gv_ring_design_help: "Edit a draft, then apply it to the light. Gradients follow the selected segment numbers.",
+    gv_ring_paint: "Paint selection",
+    gv_ring_gradient: "Fill gradient",
+    gv_ring_copy: "Copy selected color",
+    gv_ring_mirror: "Mirror ring",
+    gv_ring_apply: "Apply design",
+    gv_ring_apply_confirm: "Apply this ring design to the selected light?",
+    gv_ring_apply_failed: "Could not confirm the design. Read the current ring before applying again.",
+    gv_ring_applied: "Ring design confirmed.",
+    gv_ring_save: "Save design on Home Assistant",
+    gv_ring_save_confirm: "Replace this light’s saved ring design?",
+    gv_ring_saved: "Ring design saved.",
+    gv_ring_save_failed: "The design could not be saved.",
+    gv_ring_load: "Load saved design",
+    gv_ring_no_saved: "This light has no saved ring design.",
+    gv_ring_load_failed: "The saved design could not be loaded.",
     gv_effects: "Effects",
     gv_effect_rate: "Frames per second",
     gv_effect_duration: "Duration (seconds)",
@@ -117,6 +135,23 @@
     gv_reading_segments: "Renkler Bluetooth üzerinden okunuyor…",
     gv_segment_read_failed: "Renkler okunamadı. Bluetooth’u kontrol et ve ışığı sabit RGB moduna al.",
     gv_segment_update_failed: "Renk değişikliği doğrulanamadı.",
+    gv_ring_design: "Halka tasarımı",
+    gv_ring_design_help: "Önce taslağı düzenle, sonra ışığa uygula. Gradyan seçilen segment numaralarının sırasını izler.",
+    gv_ring_paint: "Seçimi boya",
+    gv_ring_gradient: "Gradyan doldur",
+    gv_ring_copy: "Seçili rengi kopyala",
+    gv_ring_mirror: "Halkayı aynala",
+    gv_ring_apply: "Tasarımı uygula",
+    gv_ring_apply_confirm: "Bu halka tasarımı seçili ışığa uygulansın mı?",
+    gv_ring_apply_failed: "Tasarım doğrulanamadı. Tekrar uygulamadan önce halkanın mevcut renklerini oku.",
+    gv_ring_applied: "Halka tasarımı doğrulandı.",
+    gv_ring_save: "Tasarımı Home Assistant’a kaydet",
+    gv_ring_save_confirm: "Bu ışığın kayıtlı halka tasarımı değiştirilsin mi?",
+    gv_ring_saved: "Halka tasarımı kaydedildi.",
+    gv_ring_save_failed: "Tasarım kaydedilemedi.",
+    gv_ring_load: "Kayıtlı tasarımı yükle",
+    gv_ring_no_saved: "Bu ışığın kayıtlı halka tasarımı yok.",
+    gv_ring_load_failed: "Kayıtlı tasarım yüklenemedi.",
     gv_effects: "Efektler",
     gv_effect_rate: "Saniyedeki kare",
     gv_effect_duration: "Süre (saniye)",
@@ -273,6 +308,12 @@
     return Array.isArray(rgb) && rgb.length === 3 &&
       rgb.every((value) => Number.isInteger(value) && value >= 0 && value <= 255)
       ? "#" + rgb.map((value) => value.toString(16).padStart(2, "0")).join("") : null;
+  }
+
+  function placeRingPiece(button, index) {
+    const angle = (index - 1) * Math.PI / 6 - Math.PI / 2;
+    button.style.left = (50 + 40 * Math.cos(angle)) + "%";
+    button.style.top = (50 + 40 * Math.sin(angle)) + "%";
   }
 
   function numberInput(body, key, min, max, value) {
@@ -723,9 +764,7 @@
         piece.setAttribute("aria-pressed", String(selected.has(index)));
         updateButtons();
       });
-      const angle = (index - 1) * Math.PI / 6 - Math.PI / 2;
-      piece.style.left = (50 + 40 * Math.cos(angle)) + "%";
-      piece.style.top = (50 + 40 * Math.sin(angle)) + "%";
+      placeRingPiece(piece, index);
       piece.setAttribute("aria-label", HC.t("gv_segment") + " " + index);
       piece.setAttribute("aria-pressed", "false");
       ring.appendChild(piece);
@@ -755,6 +794,180 @@
       status.setAttribute("role", "status");
       void refreshColors();
     }
+    if (supportsRead && hasService("apply_ring_design")) {
+      body.appendChild(actionRow(HC.t("gv_ring_design"), {
+        tap: () => HC.open(ringDesignPage + ":" + id, true),
+      }));
+    }
+  });
+
+  HC.registerPage(ringDesignPage, "gv_ring_design", "lights", (body, id) => {
+    const available = () => typeof id === "string" && isH60A6Main(id) && HC.isOn(id) &&
+      hasService("get_segment_state") && hasService("apply_ring_design");
+    if (!available()) {
+      addText(body, HC.t("gv_unavailable"));
+      return;
+    }
+    addText(body, HC.t("gv_ring_design_help"));
+    const ring = document.createElement("div");
+    ring.className = "gv-ring";
+    ring.setAttribute("role", "group");
+    ring.setAttribute("aria-label", HC.t("gv_segments"));
+    const selected = new Set();
+    const pieces = [];
+    let baseline = null;
+    let draft = null;
+    let busy = false;
+    for (let index = 0; index < 12; index += 1) {
+      const button = controlButton(String(index + 1), () => {
+        if (selected.has(index)) selected.delete(index);
+        else selected.add(index);
+        update();
+      });
+      placeRingPiece(button, index + 1);
+      ring.appendChild(button);
+      pieces.push(button);
+    }
+    body.appendChild(ring);
+    const first = colorInput(body, "gv_first_color", "#ffffff");
+    const last = colorInput(body, "gv_second_color", "#0080ff");
+    const status = addText(body, "");
+    status.setAttribute("role", "status");
+    const toolbar = document.createElement("div");
+    toolbar.className = "gv-control";
+    body.appendChild(toolbar);
+    const paint = controlButton("gv_ring_paint", () => fill(false));
+    const gradient = controlButton("gv_ring_gradient", () => fill(true));
+    const copy = controlButton("gv_ring_copy", () => {
+      if (selected.size === 1 && draft) first.value = rgbHex(draft[[...selected][0]]);
+    });
+    const mirror = controlButton("gv_ring_mirror", () => {
+      if (!draft) return;
+      draft = draft.map((_, index) => draft[(draft.length - index) % draft.length]);
+      update();
+    });
+    const refresh = controlButton("gv_read_segments", refreshRing);
+    const apply = controlButton("gv_ring_apply", () => {
+      if (apply.disabled) return;
+      HC.confirm(HC.t("gv_ring_apply_confirm"), () => {
+        if (apply.disabled || !ring.isConnected || !available()) return;
+        const colors = draft.slice();
+        const previous = baseline;
+        void run(async () => {
+          const response = await HC.serviceResponse(domain, "apply_ring_design", {
+            entity_id: id, baseline: previous, colors, confirm: true,
+          });
+          if (!Number.isInteger(response?.updated_segments)) throw new Error("Invalid ring response");
+          baseline = colors;
+          status.textContent = HC.t("gv_ring_applied");
+        }, "gv_ring_apply_failed", () => { baseline = null; });
+      });
+    });
+    toolbar.append(paint, gradient, copy, mirror, refresh, apply);
+
+    let save;
+    let load;
+    if (hasService("save_ring_design") && hasService("load_ring_design")) {
+      save = controlButton("gv_ring_save", () => {
+        if (save.disabled) return;
+        HC.confirm(HC.t("gv_ring_save_confirm"), () => {
+          if (save.disabled || !ring.isConnected || !owns(id)) return;
+          const colors = draft.slice();
+          void run(async () => {
+            const response = await HC.serviceResponse(domain, "save_ring_design", {
+              entity_id: id, colors, confirm: true,
+            });
+            if (response?.saved !== true) throw new Error("Invalid ring save response");
+            status.textContent = HC.t("gv_ring_saved");
+          }, "gv_ring_save_failed");
+        });
+      });
+      load = controlButton("gv_ring_load", () => {
+        if (load.disabled) return;
+        void run(async () => {
+          const response = await HC.serviceResponse(domain, "load_ring_design", { entity_id: id });
+          if (response?.colors === null) {
+            status.textContent = HC.t("gv_ring_no_saved");
+            return;
+          }
+          if (!validColors(response?.colors)) throw new Error("Invalid saved design");
+          draft = response.colors;
+        }, "gv_ring_load_failed");
+      });
+      toolbar.append(save, load);
+    }
+
+    function validColors(colors) {
+      return Array.isArray(colors) && colors.length === pieces.length && colors.every(rgbHex);
+    }
+
+    function fill(gradientFill) {
+      const start = colorValue(first);
+      const end = gradientFill ? colorValue(last) : start;
+      if (!draft || start === null || end === null) return;
+      const from = rgbChannels(start);
+      const to = rgbChannels(end);
+      const indexes = [...selected].sort((a, b) => a - b);
+      indexes.forEach((index, position) => {
+        const fraction = position / Math.max(1, indexes.length - 1);
+        draft[index] = from.map((channel, c) => Math.round(channel + fraction * (to[c] - channel)));
+      });
+      update();
+    }
+
+    function update() {
+      const editing = !busy && draft !== null;
+      paint.disabled = !editing || selected.size === 0;
+      gradient.disabled = !editing || selected.size < 2;
+      copy.disabled = !editing || selected.size !== 1;
+      mirror.disabled = !editing;
+      refresh.disabled = busy || !available();
+      apply.disabled = !editing || !available() || !baseline ||
+        draft.every((rgb, index) => rgbHex(rgb) === rgbHex(baseline[index]));
+      if (save) save.disabled = !editing;
+      if (load) load.disabled = busy;
+      pieces.forEach((piece, index) => {
+        const hex = rgbHex(draft?.[index]);
+        const label = HC.t("gv_segment") + " " + (index + 1);
+        piece.disabled = !editing;
+        piece.setAttribute("aria-pressed", String(selected.has(index)));
+        piece.setAttribute("aria-label", hex ? label + ", " + hex : label);
+        if (hex) {
+          piece.setAttribute("data-color", hex);
+          piece.style.setProperty("--gv-color", hex);
+        }
+      });
+    }
+
+    async function run(work, failed, onError = () => {}) {
+      if (busy) return;
+      busy = true;
+      status.textContent = "";
+      update();
+      try {
+        await work();
+      } catch {
+        onError();
+        status.textContent = HC.t(failed);
+      } finally {
+        busy = false;
+        if (ring.isConnected) update();
+      }
+    }
+
+    function refreshRing() {
+      if (!available()) return;
+      void run(async () => {
+        const response = await HC.serviceResponse(domain, "get_segment_state", { entity_id: id });
+        const colors = Array.isArray(response?.ring) ? response.ring.map((segment) => segment?.rgb) : null;
+        if (!validColors(colors)) throw new Error("Invalid ring status");
+        baseline = colors;
+        if (draft === null) draft = colors.slice();
+      }, "gv_segment_read_failed", () => { baseline = null; });
+    }
+
+    update();
+    refreshRing();
   });
 
   HC.registerPage(effectPage, "gv_effects", "lights", (body, id) => {

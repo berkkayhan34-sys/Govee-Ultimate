@@ -54,6 +54,11 @@ center is `0x1000`. Remaining bytes before the checksum are zero.
 These vectors exercise plaintext framing only. Session negotiation,
 writes to a reachable fixture and state readback are unverified.
 
+The static ring design reuses this RGB segment command via the existing
+H60A6 Local provider. It groups only changed ring indices with the same
+RGB value under a shared mask and confirms all twelve colors by device
+readback. The design action leaves the center outside every write mask.
+
 For legacy length-tagged A3 blobs, the same source describes the first
 frame as `A3 00 01 <count>` plus 15 bytes. Continuations use `A3 <sequence>`
 plus 17 bytes, with `FF` for the final continuation. A source header

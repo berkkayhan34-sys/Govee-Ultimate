@@ -26,6 +26,7 @@ function element() {
     style: { setProperty(key, value) { this[key] = value; }, removeProperty(key) { delete this[key]; } },
     classList: { add() {} },
     appendChild(item) { this.children.push(item); },
+    append(...items) { this.children.push(...items); },
     replaceChildren(...items) { this.children = items; },
     setAttribute(key, value) { this[key] = value; },
     removeAttribute(key) { delete this[key]; },
@@ -35,7 +36,7 @@ function element() {
   };
 }
 
-function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segments, segmentState, music, factory = false } = {}) {
+function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segments, segmentState, music, factory = false, ringDesign = false } = {}) {
   const pages = {};
   const calls = [];
   const opened = [];
@@ -44,6 +45,7 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
     ...states, [secondId]: { friendly_name: "Second", brightness: 180, effect_list: ["Scene: Ocean"] },
   };
   const services = { play_effect: {} };
+  let preset = null;
   if (factory) services.play_factory_scene = {};
   const requests = [];
   const preferences = new Map();
@@ -63,6 +65,11 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
   if (segmentState) {
     services.get_segment_state = {};
     services.set_segment_color = {};
+  }
+  if (ringDesign) {
+    services.apply_ring_design = {};
+    services.save_ring_design = {};
+    services.load_ring_design = {};
   }
   if (music) {
     services.cloud_capabilities = {};
@@ -105,6 +112,15 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
     async serviceResponse(domain, action, data) {
       requests.push([domain, action, data.entity_id]);
       if (action === "get_segment_state") return segmentState;
+      if (action === "load_ring_design") return { colors: preset };
+      if (action === "save_ring_design") {
+        preset = JSON.parse(JSON.stringify(data.colors));
+        return { saved: true };
+      }
+      if (action === "apply_ring_design") {
+        calls.push([domain, action, JSON.parse(JSON.stringify(data))]);
+        return { updated_segments: 3 };
+      }
       if (action === "cloud_capabilities") return music;
       return { scenes: action === "list_local_scenes" ? catalogue : diy };
     },
@@ -317,6 +333,42 @@ test("the segment page reads the ring and sends a center-only color command", as
     ["govee_ultimate", "get_segment_state", mainId],
     ["govee_ultimate", "get_segment_state", mainId],
   ]);
+});
+
+test("ring edits and saved designs do not change the fixture until confirmed apply", async () => {
+  const ring = Array.from({ length: 12 }, () => ({ brightness: 75, rgb: [0, 0, 0] }));
+  const { pages, calls } = load({ segments: true, segmentState: { ring }, ringDesign: true });
+  const [, ringView, start, end, , toolbar] = render(pages["gv-ring-design"], mainId);
+  const controls = Object.fromEntries(toolbar.children.map((button) => [button.textContent, button]));
+  await new Promise(setImmediate);
+  ringView.children[0].click();
+  ringView.children[2].click();
+  ringView.children[4].click();
+  start.children[0].value = "#f00000";
+  end.children[0].value = "#0020f0";
+  controls.gv_ring_gradient.click();
+  assert.equal(ringView.children[2]["data-color"], "#781078");
+  controls.gv_ring_mirror.click();
+  assert.equal(ringView.children[10]["data-color"], "#781078");
+  assert.equal(ringView.children[2]["data-color"], "#000000");
+  controls.gv_ring_save.click();
+  await new Promise(setImmediate);
+
+  const [, restored, , , , restoredTools] = render(pages["gv-ring-design"], mainId);
+  await new Promise(setImmediate);
+  restoredTools.children.find((button) => button.textContent === "gv_ring_load").click();
+  await new Promise(setImmediate);
+  assert.equal(restored.children[10]["data-color"], "#781078");
+  assert.deepEqual(calls, []);
+  restoredTools.children.find((button) => button.textContent === "gv_ring_apply").click();
+  await new Promise(setImmediate);
+  const [[domain, action, data]] = calls;
+  assert.equal(domain, "govee_ultimate");
+  assert.equal(action, "apply_ring_design");
+  assert.equal(data.entity_id, mainId);
+  assert.equal(data.confirm, true);
+  assert.deepEqual(data.baseline, Array(12).fill([0, 0, 0]));
+  assert.deepEqual(data.colors[10], [120, 16, 120]);
 });
 
 test("effects limit previews to the qualified rate and selected light", () => {

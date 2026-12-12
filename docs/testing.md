@@ -295,3 +295,16 @@ status reads, so it does not establish the maximum write rate without
 polling. The qualified preset stays at 5 fps. The follow-up took about
 12 seconds. The temporary integration and startup package were removed.
 The Home Assistant configuration check passed and Core served HTTP 200.
+
+## H60A6 ring design
+
+The frontend suite checks gradient interpolation, mirroring and saving
+or loading a draft without a light write. The confirmed apply carries
+the original twelve-color baseline and the changed draft. A local
+browser fixture displayed the gradient, saved the design and confirmed
+apply through simulated Home Assistant service responses.
+
+The Home Assistant tests cover refusing a changed baseline, rejecting a
+boolean color channel, sending only the changed segment mask, reporting
+an unconfirmed write, and isolating saved designs across config entries.
+Physical segment order and applied colors still require a live H60A6.

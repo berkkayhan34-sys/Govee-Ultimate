@@ -14,10 +14,13 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.govee_ultimate.coexistence import (
+    APPLY_RING,
     GET_SEGMENT_STATE,
     H60A6_PROVIDER,
     LIST_LOCAL_SCENES,
+    LOAD_RING,
     PLAY_EFFECT,
+    SAVE_RING,
     SET_SEGMENT,
 )
 from custom_components.govee_ultimate.const import DOMAIN
@@ -147,6 +150,117 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
     with pytest.raises(HomeAssistantError, match="all 12"):
         await snapshot()
     write.assert_not_awaited()
+
+
+async def test_ring_design_checks_baseline_and_verifies_changed_colors(
+    hass: HomeAssistant,
+):
+    await _setup(hass)
+    entry = MockConfigEntry(domain=H60A6_PROVIDER, data={"sku": "H60A6"})
+    entry.add_to_hass(hass)
+    entry._async_set_state(hass, ConfigEntryState.LOADED, None)
+    light = er.async_get(hass).async_get_or_create(
+        "light", H60A6_PROVIDER, f"{entry.entry_id}_main", config_entry=entry
+    )
+    hass.states.async_set(light.entity_id, "on")
+    original = [[8, 48, 20] for _ in range(12)]
+    desired = [[8, 48, 20] for _ in range(12)]
+    for index in (0, 5, 10):
+        desired[index] = [10, 20, 30]
+
+    def status(colors):
+        return SimpleNamespace(
+            is_on=True,
+            color_temp_kelvin=0,
+            scene_code=None,
+            ring_segments=[(45, tuple(rgb)) for rgb in colors],
+        )
+
+    read = AsyncMock(return_value=status(original))
+    write = AsyncMock()
+    client = SimpleNamespace(
+        ble_enabled=True,
+        async_get_ble_status=read,
+        ble=SimpleNamespace(async_send_packets=write),
+    )
+    hass.data[H60A6_PROVIDER] = {
+        "coordinators": {entry.entry_id: SimpleNamespace(client=client)}
+    }
+    request = {
+        "entity_id": light.entity_id,
+        "baseline": original,
+        "colors": desired,
+        "confirm": True,
+    }
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN,
+            APPLY_RING,
+            {**request, "colors": [[True, 20, 30]] * 12},
+            blocking=True,
+            return_response=True,
+        )
+    read.assert_not_awaited()
+    with pytest.raises(HomeAssistantError, match="The ring changed"):
+        await hass.services.async_call(
+            DOMAIN,
+            APPLY_RING,
+            {**request, "baseline": desired},
+            blocking=True,
+            return_response=True,
+        )
+    write.assert_not_awaited()
+
+    read.side_effect = [status(original), status(desired)]
+    count = await hass.services.async_call(
+        DOMAIN, APPLY_RING, request, blocking=True, return_response=True
+    )
+    assert count == {"updated_segments": 3}
+    (packet,) = write.await_args.args[0]
+    assert packet[4:7] == bytes([10, 20, 30])
+    assert packet[12:14] == bytes([0x21, 0x04])
+
+    read.side_effect = [status(original), status(original)]
+    with pytest.raises(HomeAssistantError, match="may be partially applied"):
+        await hass.services.async_call(
+            DOMAIN, APPLY_RING, request, blocking=True, return_response=True
+        )
+    assert write.await_count == 2
+
+
+async def test_saved_ring_design_is_private_per_light_and_requires_confirmation(
+    hass: HomeAssistant,
+):
+    await _setup(hass)
+    registry = er.async_get(hass)
+    lights = []
+    for _ in range(2):
+        entry = MockConfigEntry(domain=H60A6_PROVIDER, data={"sku": "H60A6"})
+        entry.add_to_hass(hass)
+        entry._async_set_state(hass, ConfigEntryState.LOADED, None)
+        light = registry.async_get_or_create(
+            "light", H60A6_PROVIDER, f"{entry.entry_id}_main", config_entry=entry
+        )
+        lights.append(light.entity_id)
+    colors = [[31, 14, 23]] * 12
+
+    async def run(action, entity_id, **data):
+        return await hass.services.async_call(
+            DOMAIN,
+            action,
+            {"entity_id": entity_id, **data},
+            blocking=True,
+            return_response=True,
+        )
+
+    assert await run(LOAD_RING, lights[0]) == {"colors": None}
+    with pytest.raises(vol.Invalid):
+        await run(SAVE_RING, lights[0], colors=colors)
+    assert await run(SAVE_RING, lights[0], colors=colors, confirm=True) == {
+        "saved": True
+    }
+    assert await run(LOAD_RING, lights[0]) == {"colors": colors}
+    assert await run(LOAD_RING, lights[1]) == {"colors": None}
 
 
 async def test_preview_uses_explicit_palette_and_direction(

@@ -9,6 +9,8 @@
   logical segment order and browser-local settings.
 - Read the H60A6's current ring colors and brightness and offer a
   separate center color control.
+- Design H60A6 ring colors with gradients, color sampling and mirroring.
+  Save one design per light in Home Assistant and verify changes by Bluetooth.
 - Save and filter scene favorites separately for each light in the
   current Home Control browser.
 - Add an administrator-only migration preview for legacy light entities.
