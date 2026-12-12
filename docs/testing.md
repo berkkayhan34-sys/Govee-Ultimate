@@ -179,6 +179,15 @@ The post-restart Bluetooth read still did not see the H60A6, so the
 follow-up performed no writes to it. The temporary probe was removed
 and Home Assistant's configuration check passed.
 
+A later H60A6 editor test used a Bluetooth status fixture with 12 RGB
+and brightness entries and a separate center entry. The browser showed
+each returned value and sent one center-only color command after keyboard
+selection. The service test verifies that an off light is not queried,
+an incomplete ring reply is rejected, and a successful read sends no
+color commands. The live controller accepted a short discovery session
+but did not report the configured H60A6 address. The new editor's live
+readback remains pending.
+
 ## Bluetooth fallback and LAN fixture retest
 
 On 2026-12-12, Home Assistant 2026.12.2 ran Govee Ultimate 0.2.2.

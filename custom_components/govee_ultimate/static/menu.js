@@ -27,6 +27,13 @@
     gv_color: "Color",
     gv_apply_color: "Apply color",
     gv_segment_confirm: "Apply this color to the selected segments?",
+    gv_center: "Center",
+    gv_apply_center: "Apply center color",
+    gv_center_confirm: "Apply this color to the center of the selected light?",
+    gv_read_segments: "Read current colors",
+    gv_reading_segments: "Reading colors over Bluetooth…",
+    gv_segment_read_failed: "Could not read colors. Check Bluetooth and switch the light to static RGB.",
+    gv_segment_update_failed: "Could not confirm the color change.",
     gv_effects: "Effects",
     gv_effect_rate: "Frames per second",
     gv_effect_duration: "Duration (seconds)",
@@ -82,6 +89,13 @@
     gv_color: "Renk",
     gv_apply_color: "Rengi uygula",
     gv_segment_confirm: "Bu renk seçilen segmentlere uygulansın mı?",
+    gv_center: "Merkez",
+    gv_apply_center: "Merkez rengini uygula",
+    gv_center_confirm: "Bu renk seçilen ışığın merkezine uygulansın mı?",
+    gv_read_segments: "Mevcut renkleri oku",
+    gv_reading_segments: "Renkler Bluetooth üzerinden okunuyor…",
+    gv_segment_read_failed: "Renkler okunamadı. Bluetooth’u kontrol et ve ışığı sabit RGB moduna al.",
+    gv_segment_update_failed: "Renk değişikliği doğrulanamadı.",
     gv_effects: "Efektler",
     gv_effect_rate: "Saniyedeki kare",
     gv_effect_duration: "Süre (saniye)",
@@ -141,6 +155,8 @@
       background: transparent; color: inherit; border: 1px solid currentColor; cursor: pointer;
     }
     .gv-ring button[aria-pressed="true"] { border-width: 3px; font-weight: bold; }
+    .gv-ring button[data-color] { box-shadow: inset 0 -.35rem var(--gv-color); }
+    .gv-ring .gv-center { width: min(6rem, 34%); aspect-ratio: 1; top: 50%; left: 50%; }
     .gv-control { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-block: .75rem; }
     .gv-control input, .gv-control select, .gv-submit {
       min-height: 2.5rem; background: transparent; color: inherit; border: 1px solid currentColor;
@@ -176,6 +192,7 @@
     const paragraph = document.createElement("p");
     paragraph.textContent = text;
     body.appendChild(paragraph);
+    return paragraph;
   }
 
   function hasService(name) {
@@ -226,6 +243,12 @@
 
   function rgbChannels(value) {
     return [value >> 16, (value >> 8) & 255, value & 255];
+  }
+
+  function rgbHex(rgb) {
+    return Array.isArray(rgb) && rgb.length === 3 &&
+      rgb.every((value) => Number.isInteger(value) && value >= 0 && value <= 255)
+      ? "#" + rgb.map((value) => value.toString(16).padStart(2, "0")).join("") : null;
   }
 
   function numberInput(body, key, min, max, value) {
@@ -454,25 +477,130 @@
     ring.setAttribute("role", "group");
     ring.setAttribute("aria-label", HC.t("gv_segments"));
     const selected = new Set();
+    const pieces = [];
+    const supportsRead = hasService("get_segment_state");
+    let snapshot = null;
+    let busy = false;
+    let centerSelected = false;
+    let center;
     let color;
+    let status;
+    let refreshButton;
+
+    function updateButtons() {
+      apply.disabled = busy || !available() || (supportsRead && !snapshot) ||
+        (centerSelected ? !snapshot?.center : !selected.size);
+      if (refreshButton) refreshButton.disabled = busy || !available();
+    }
+
+    function swatch(button, hex, label) {
+      button.setAttribute("aria-label", label);
+      if (hex) {
+        button.setAttribute("data-color", hex);
+        button.style.setProperty("--gv-color", hex);
+      } else {
+        button.removeAttribute("data-color");
+        button.style.removeProperty("--gv-color");
+      }
+    }
+
+    async function readColors() {
+      snapshot = null;
+      updateButtons();
+      status.textContent = HC.t("gv_reading_segments");
+      try {
+        const response = await HC.serviceResponse(domain, "get_segment_state", { entity_id: id });
+        if (!ring.isConnected || !available()) return;
+        if (!Array.isArray(response?.ring) || response.ring.length !== pieces.length ||
+            !response.ring.every((part) => rgbHex(part?.rgb) &&
+              Number.isInteger(part.brightness) && part.brightness >= 0 && part.brightness <= 100)) {
+          throw new Error("Invalid segment status");
+        }
+        snapshot = response;
+        pieces.forEach((button, index) => {
+          const part = snapshot.ring[index];
+          const hex = rgbHex(part.rgb);
+          swatch(button, hex, HC.t("gv_segment") + " " + (index + 1) + ", " + hex + ", " + part.brightness + "%");
+        });
+        const centerHex = rgbHex(snapshot.center?.rgb);
+        center.hidden = !centerHex || !hasService("set_segment_color");
+        if (center.hidden) {
+          centerSelected = false;
+          center.setAttribute("aria-pressed", "false");
+          apply.textContent = HC.t("gv_apply_color");
+        } else {
+          const centerStatus = HC.t(snapshot.center.on ? "gv_on" : "gv_off");
+          swatch(center, centerHex, HC.t("gv_center") + ", " + centerStatus + ", " + centerHex);
+        }
+        status.textContent = "";
+      } catch {
+        if (!ring.isConnected) return;
+        pieces.forEach((button, index) => swatch(button, null, HC.t("gv_segment") + " " + (index + 1)));
+        center.hidden = true;
+        status.textContent = HC.t("gv_segment_read_failed");
+      }
+    }
+
+    async function refreshColors() {
+      if (busy || !available()) return;
+      busy = true;
+      try {
+        await readColors();
+      } finally {
+        busy = false;
+        updateButtons();
+      }
+    }
+
     const apply = controlButton("gv_apply_color", () => {
       const value = colorValue(color);
-      if (!available() || !selected.size || value === null) return;
-      const segments = [...selected].sort((a, b) => a - b);
-      const rgb = rgbChannels(value);
-      HC.confirm(HC.t("gv_segment_confirm"), () => {
-        if (available()) HC.call(domain, "set_segments", {
-          entity_id: id, segments, rgb_color: rgb, confirm: true,
-        });
+      if (!available() || apply.disabled || value === null) return;
+      const useCenter = centerSelected;
+      const service = useCenter ? "set_segment_color" : "set_segments";
+      const target = useCenter
+        ? { segment: "center" }
+        : { segments: [...selected].sort((a, b) => a - b) };
+      const data = { entity_id: id, ...target, rgb_color: rgbChannels(value), confirm: true };
+      HC.confirm(HC.t(useCenter ? "gv_center_confirm" : "gv_segment_confirm"), async () => {
+        if (!ring.isConnected || !available() || busy || !hasService(service)) return;
+        if (!supportsRead) {
+          HC.call(domain, service, data);
+          return;
+        }
+        busy = true;
+        updateButtons();
+        let failed = false;
+        try {
+          const pending = HC.callRaw(domain, service, data);
+          if (!pending) throw new Error("Service is unavailable");
+          await pending;
+        } catch {
+          failed = true;
+        } finally {
+          try {
+            if (ring.isConnected) {
+              await readColors();
+              if (failed) status.textContent = HC.t("gv_segment_update_failed");
+            }
+          } finally {
+            busy = false;
+            updateButtons();
+          }
+        }
       });
     });
     apply.disabled = true;
     for (let index = 1; index <= 12; index += 1) {
       const piece = controlButton(String(index), () => {
+        if (centerSelected) {
+          centerSelected = false;
+          center.setAttribute("aria-pressed", "false");
+          apply.textContent = HC.t("gv_apply_color");
+        }
         if (selected.has(index)) selected.delete(index);
         else selected.add(index);
         piece.setAttribute("aria-pressed", String(selected.has(index)));
-        apply.disabled = selected.size === 0;
+        updateButtons();
       });
       const angle = (index - 1) * Math.PI / 6 - Math.PI / 2;
       piece.style.left = (50 + 40 * Math.cos(angle)) + "%";
@@ -480,10 +608,32 @@
       piece.setAttribute("aria-label", HC.t("gv_segment") + " " + index);
       piece.setAttribute("aria-pressed", "false");
       ring.appendChild(piece);
+      pieces.push(piece);
     }
     body.appendChild(ring);
     color = colorInput(body);
     body.appendChild(apply);
+    if (supportsRead) {
+      center = controlButton("gv_center", () => {
+        centerSelected = !centerSelected;
+        if (centerSelected) {
+          selected.clear();
+          for (const piece of pieces) piece.setAttribute("aria-pressed", "false");
+        }
+        center.setAttribute("aria-pressed", String(centerSelected));
+        apply.textContent = HC.t(centerSelected ? "gv_apply_center" : "gv_apply_color");
+        updateButtons();
+      });
+      center.classList.add("gv-center");
+      center.hidden = true;
+      center.setAttribute("aria-pressed", "false");
+      ring.appendChild(center);
+      refreshButton = controlButton("gv_read_segments", refreshColors);
+      body.appendChild(refreshButton);
+      status = addText(body, "");
+      status.setAttribute("role", "status");
+      void refreshColors();
+    }
   });
 
   HC.registerPage(effectPage, "gv_effects", "lights", (body, id) => {

@@ -197,6 +197,17 @@ play_cloud_music:
       selector:
         boolean:
 
+get_segment_state:
+  name: Read H60A6 segment colors
+  description: Return a fresh static RGB ring and center snapshot over Bluetooth.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+
 set_segments:
   name: Set H60A6 ring segments
   description: Set one RGB color on selected ring indices in static RGB mode and verify it over Bluetooth.

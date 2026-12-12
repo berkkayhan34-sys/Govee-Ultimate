@@ -22,17 +22,20 @@ const registry = {
 
 function element() {
   return {
-    children: [], isConnected: true, style: {},
+    children: [], isConnected: true,
+    style: { setProperty(key, value) { this[key] = value; }, removeProperty(key) { delete this[key]; } },
+    classList: { add() {} },
     appendChild(item) { this.children.push(item); },
     replaceChildren(...items) { this.children = items; },
     setAttribute(key, value) { this[key] = value; },
+    removeAttribute(key) { delete this[key]; },
     addEventListener(type, listener) { this[type] = listener; },
     reportValidity() { return Number.isInteger(Number(this.value)) &&
       String(this.value) !== "" && Number(this.value) >= this.min && Number(this.value) <= this.max; },
   };
 }
 
-function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segments, music } = {}) {
+function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segments, segmentState, music } = {}) {
   const pages = {};
   const calls = [];
   const opened = [];
@@ -54,6 +57,10 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
   }
   const fixtureRegistry = { ...registry, [secondId]: { platform: "govee_ultimate" } };
   if (segments) services.set_segments = {};
+  if (segmentState) {
+    services.get_segment_state = {};
+    services.set_segment_color = {};
+  }
   if (music) {
     services.cloud_capabilities = {};
     services.play_cloud_music = {};
@@ -94,10 +101,12 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
     confirm: (_, doCall) => doCall(),
     async serviceResponse(domain, action, data) {
       requests.push([domain, action, data.entity_id]);
+      if (action === "get_segment_state") return segmentState;
       if (action === "cloud_capabilities") return music;
       return { scenes: action === "list_local_scenes" ? catalogue : diy };
     },
     call: (domain, action, data) => calls.push([domain, action, JSON.parse(JSON.stringify(data))]),
+    async callRaw(domain, action, data) { HC.call(domain, action, data); },
   };
   vm.runInNewContext(script, {
     window: { HomeControl: HC },
@@ -233,6 +242,35 @@ test("the ring editor applies one color to exactly the selected H60A6 segments",
   assert.deepEqual(calls, [["govee_ultimate", "set_segments", {
     entity_id: mainId, segments: [1, 11], rgb_color: [8, 48, 20], confirm: true,
   }]]);
+});
+
+test("the segment page reads the ring and sends a center-only color command", async () => {
+  const snapshot = {
+    ring: Array.from({ length: 12 }, () => ({ brightness: 45, rgb: [8, 48, 20] })),
+    center: { on: true, rgb: [8, 16, 28] },
+  };
+  const { pages, calls, requests } = load({ segments: true, segmentState: snapshot });
+  const [, ring, color, apply] = render(pages["gv-segments"], mainId);
+  assert.equal(apply.disabled, true);
+  await new Promise(setImmediate);
+  assert.equal(ring.children[0]["data-color"], "#083014");
+  assert.match(ring.children[0]["aria-label"], /45%/);
+  const center = ring.children[12];
+  assert.equal(center["data-color"], "#08101c");
+  assert.equal(center.hidden, false);
+  ring.children[0].click();
+  center.click();
+  assert.equal(ring.children[0]["aria-pressed"], "false");
+  color.children[0].value = "#0040ff";
+  apply.click();
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, [["govee_ultimate", "set_segment_color", {
+    entity_id: mainId, segment: "center", rgb_color: [0, 64, 255], confirm: true,
+  }]]);
+  assert.deepEqual(requests, [
+    ["govee_ultimate", "get_segment_state", mainId],
+    ["govee_ultimate", "get_segment_state", mainId],
+  ]);
 });
 
 test("effects limit previews to the qualified rate and selected light", () => {

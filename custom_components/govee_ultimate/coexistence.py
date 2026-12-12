@@ -25,6 +25,7 @@ from .core.effects import RingEffect, parse_ring_effect
 H60A6_PROVIDER = "govee_h60a6_local"
 SET_SEGMENT = "set_segment_color"
 SET_SEGMENTS = "set_segments"
+GET_SEGMENT_STATE = "get_segment_state"
 PLAY_LOCAL_SCENE = "play_local_scene"
 LIST_LOCAL_SCENES = "list_local_scenes"
 PLAY_EFFECT = "play_effect"
@@ -122,6 +123,14 @@ class CoexistenceActions:
         async_register_admin_service(
             self.hass,
             DOMAIN,
+            GET_SEGMENT_STATE,
+            self._get_segment_state,
+            schema=vol.Schema({vol.Required(ATTR_ENTITY_ID): cv.entity_id}),
+            supports_response=SupportsResponse.ONLY,
+        )
+        async_register_admin_service(
+            self.hass,
+            DOMAIN,
             PLAY_LOCAL_SCENE,
             self._play_local_scene,
             schema=_LOCAL_SCENE_SCHEMA,
@@ -141,6 +150,7 @@ class CoexistenceActions:
         for action in (
             SET_SEGMENT,
             SET_SEGMENTS,
+            GET_SEGMENT_STATE,
             PLAY_LOCAL_SCENE,
             LIST_LOCAL_SCENES,
             PLAY_EFFECT,
@@ -218,6 +228,51 @@ class CoexistenceActions:
     def _coordinator(self, entry: ConfigEntry):
         provider = self.hass.data.get(H60A6_PROVIDER, {})
         return provider.get("coordinators", {}).get(entry.entry_id)
+
+    async def _get_segment_state(self, call: ServiceCall) -> dict:
+        entity_id = call.data[ATTR_ENTITY_ID]
+        entry = self._target(entity_id)
+        client = self._ble_client(entry)
+        if not self.hass.states.is_state(entity_id, STATE_ON):
+            raise HomeAssistantError("Turn on the H60A6 to read its segments.")
+        self._reserve(entity_id)
+        try:
+            async with asyncio.timeout(7):
+                state = await client.async_get_ble_status(timeout=4)
+        except Exception:
+            raise HomeAssistantError(
+                "The H60A6 did not return a Bluetooth segment status."
+            ) from None
+        finally:
+            self._release(entity_id)
+        if (
+            state is None
+            or not state.is_on
+            or state.color_temp_kelvin
+            or state.scene_code is not None
+        ):
+            raise HomeAssistantError("The H60A6 must be in static RGB mode.")
+        if len(state.ring_segments) != 12:
+            raise HomeAssistantError("The H60A6 did not report all 12 ring segments.")
+        registry = er.async_get(self.hass)
+        center_id = registry.async_get_entity_id(
+            "light", H60A6_PROVIDER, f"{entry.entry_id}_center"
+        )
+        center = registry.async_get(center_id) if center_id else None
+        return {
+            "ring": [
+                {"brightness": brightness, "rgb": list(rgb)}
+                for brightness, rgb in state.ring_segments
+            ],
+            "center": (
+                {"on": state.center_on, "rgb": list(state.center_rgb)}
+                if center is not None
+                and center.disabled_by is None
+                and type(state.center_on) is bool
+                and state.center_rgb is not None
+                else None
+            ),
+        }
 
     async def _list_local_scenes(
         self, call: ServiceCall

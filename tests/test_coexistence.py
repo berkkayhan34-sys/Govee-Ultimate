@@ -14,6 +14,7 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.govee_ultimate.coexistence import (
+    GET_SEGMENT_STATE,
     H60A6_PROVIDER,
     LIST_LOCAL_SCENES,
     PLAY_EFFECT,
@@ -91,6 +92,61 @@ async def test_local_scene_metadata_excludes_transport_data(hass: HomeAssistant)
             blocking=True,
             return_response=True,
         )
+
+
+async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssistant):
+    await _setup(hass)
+    entry = MockConfigEntry(domain=H60A6_PROVIDER, data={"sku": "H60A6"})
+    entry.add_to_hass(hass)
+    entry._async_set_state(hass, ConfigEntryState.LOADED, None)
+    registry = er.async_get(hass)
+    main = registry.async_get_or_create(
+        "light", H60A6_PROVIDER, f"{entry.entry_id}_main", config_entry=entry
+    )
+    registry.async_get_or_create(
+        "light", H60A6_PROVIDER, f"{entry.entry_id}_center", config_entry=entry
+    )
+    status = SimpleNamespace(
+        is_on=True,
+        color_temp_kelvin=0,
+        scene_code=None,
+        ring_segments=[(45, (8, 48, 20))] * 12,
+        center_on=True,
+        center_rgb=(8, 16, 28),
+    )
+    read = AsyncMock(return_value=status)
+    write = AsyncMock()
+    client = SimpleNamespace(
+        ble_enabled=True,
+        async_get_ble_status=read,
+        ble=SimpleNamespace(async_send_packets=write),
+    )
+    hass.data[H60A6_PROVIDER] = {
+        "coordinators": {entry.entry_id: SimpleNamespace(client=client)}
+    }
+
+    async def snapshot():
+        return await hass.services.async_call(
+            DOMAIN,
+            GET_SEGMENT_STATE,
+            {"entity_id": main.entity_id},
+            blocking=True,
+            return_response=True,
+        )
+
+    hass.states.async_set(main.entity_id, "off")
+    with pytest.raises(HomeAssistantError, match="Turn on"):
+        await snapshot()
+    read.assert_not_awaited()
+    hass.states.async_set(main.entity_id, "on")
+    result = await snapshot()
+    assert result["ring"] == [{"rgb": [8, 48, 20], "brightness": 45}] * 12
+    assert result["center"] == {"on": True, "rgb": [8, 16, 28]}
+
+    status.ring_segments.pop()
+    with pytest.raises(HomeAssistantError, match="all 12"):
+        await snapshot()
+    write.assert_not_awaited()
 
 
 async def test_preview_uses_explicit_palette_and_direction(
