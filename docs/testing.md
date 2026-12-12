@@ -160,3 +160,23 @@ powered fixture sends the appearance command again without a second
 power-on packet. The fixture must report the requested value for the
 action to count as confirmed. The shared installation's legacy LAN
 owner was not modified by this change.
+
+## Single LAN receive socket and white readback
+
+On 2026-12-12 the H60A6 and both H80A4 fixtures answered at 4000 K.
+The initial audit found two receive sockets on UDP 4002. The existing
+LAN and H60A6 integrations both requested that port. A hot options
+reload left two sockets and was reverted.
+
+A fresh Core start with H60A6 Local set to BLE-only and its optional
+Wi-Fi host cleared left exactly one UDP 4002 socket. Govee Lights ++
+kept the LAN listener. The H60A6 confirmed 4000 K in a Bluetooth query.
+Both H80A4 fixtures confirmed 4000 K in fresh LAN replies. Each fixture's
+original power was verified after restoring it. The checks took under
+20 seconds from the first socket observation to the final result.
+
+The repair kept the existing entity registrations and provider code.
+The previous H60A6 options were retained under
+`/backup/govee-single-lan-owner/original_options.json` on the test host.
+The temporary probe was removed and Home Assistant served HTTP 200.
+GTA VI DIY activation remains deferred until a Govee API key is present.
