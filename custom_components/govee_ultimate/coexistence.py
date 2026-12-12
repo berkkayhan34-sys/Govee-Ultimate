@@ -194,18 +194,38 @@ class CoexistenceActions:
         )
         timer = None
         try:
-            async with asyncio.timeout(6):
-                before = await client.async_get_ble_status(timeout=3)
+            before = None
+            async with asyncio.timeout(12):
+                for _ in range(3):
+                    if stop.is_set():
+                        break
+                    before = await client.async_get_ble_status(timeout=2)
+                    if (
+                        before is not None
+                        and before.is_on
+                        and before.scene_code is None
+                        and before.color_temp_kelvin == 0
+                        and len(before.ring_segments) == 12
+                    ):
+                        break
+                    await asyncio.sleep(0.25)
+            if stop.is_set():
+                raise HomeAssistantError("The H60A6 changed before preview.")
+            if before is None:
+                raise HomeAssistantError(
+                    "The H60A6 did not reply to the Bluetooth status query."
+                )
             if (
-                before is None
-                or not before.is_on
+                not before.is_on
                 or before.scene_code is not None
                 or before.color_temp_kelvin != 0
-                or len(before.ring_segments) != 12
-                or stop.is_set()
             ):
                 raise HomeAssistantError(
-                    "The H60A6 must report a complete static RGB ring before preview."
+                    "The H60A6 reports power off, a scene or white mode. Use static RGB for preview."
+                )
+            if len(before.ring_segments) != 12:
+                raise HomeAssistantError(
+                    "The H60A6 did not report all 12 ring segments. The preview sent no frames."
                 )
             baseline = tuple(
                 (brightness, tuple(rgb)) for brightness, rgb in before.ring_segments
