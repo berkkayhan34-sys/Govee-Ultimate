@@ -29,8 +29,19 @@ and `light.turn_off` service paths against an isolated LAN transport.
 
 2026-12-11 LAN read-only check: discovery and status replied from one H60A6
 (Wi-Fi firmware 1.00.49) and two H80A4 fixtures (1.00.29). H612F did not
-reply in that check. This establishes status communication only. Physical
-control, H612F reachability and the 24-hour observation are still open.
+reply in that check. This initial check established status communication only.
+
+The Phase 1 candidate `6003f44` was installed on Home Assistant 2026.12.2.
+One H60A6 (Wi-Fi 1.00.49) and one H80A4 (Wi-Fi 1.00.29) confirmed power-on
+and power-off over LAN through the Home Assistant light UI. Both were
+restored to their initial off state. A follow-up poll still reported the
+H60A6 off after the previously reported reboot window.
+
+H612F was present in the Home Assistant device registry but did not answer
+a status query at its saved LAN endpoint. The Phase 1 candidate bound UDP
+4002 and the existing H60A6 integration reported dropping into send-only
+mode. The Phase 0 package was restored to keep the existing installation
+working. The full model, colour, brightness and 24-hour checks remain open.
 
 ## Device tests for later phases
 
