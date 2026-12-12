@@ -119,9 +119,15 @@ scene.
 Home Control 0.49.1 loaded the v1 provider and registered the expected
 menu path. An HTTP download of the menu matched the deployed file hash.
 Run `node --test tests/frontend/home_control.test.cjs` for the admin/version
-gate, keyboard access, device targeting and preview constraints.
-The detailed screens, app-reference visual comparison and slider
-scenario 10 remain open.
+gate, keyboard access, device targeting and preview constraints. The
+selected-light page sets brightness only on the selected powered-on
+light when the slider is released or adjusted by keyboard. In an
+isolated browser fixture with two lights and Home Control's slider
+implementation, Arrow Right and a pointer drag each recorded one
+service call addressed only to the selected light. The frontend test
+also checks that an off or foreign light receives no brightness command.
+Detailed screens, app-reference visual comparison and the live
+dashboard run of scenario 10 remain open.
 
 ## Bluetooth fallback and LAN fixture retest
 

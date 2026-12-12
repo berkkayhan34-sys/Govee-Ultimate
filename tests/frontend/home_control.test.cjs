@@ -10,7 +10,7 @@ const script = readFileSync(
 );
 const mainId = "light.ceiling";
 const states = {
-  [mainId]: { friendly_name: "Ceiling", effect_list: ["Scene: Ocean", "Ocean Wave"] },
+  [mainId]: { friendly_name: "Ceiling", brightness: 125, effect_list: ["Scene: Ocean", "Ocean Wave"] },
   "light.ring": { friendly_name: "Ring", effect_list: [] },
   "light.other": { friendly_name: "Other", effect_list: [] },
 };
@@ -24,13 +24,17 @@ function load({ version = 1, isAdmin = true, isOn = true } = {}) {
   const pages = {};
   const calls = [];
   const opened = [];
+  const secondId = "light.second";
+  const fixtureStates = { ...states, [secondId]: { friendly_name: "Second", brightness: 180 } };
+  const fixtureRegistry = { ...registry, [secondId]: { platform: "govee_ultimate" } };
+  const on = new Map([[mainId, isOn]]);
   const HC = {
     version, isAdmin,
-    hass: () => ({ states, services: { govee_ultimate: { play_effect: {} } } }),
-    attrs: (id) => states[id],
-    registry: (id) => registry[id],
-    state: () => isOn ? "on" : "off",
-    isOn: () => isOn,
+    hass: () => ({ states: fixtureStates, services: { govee_ultimate: { play_effect: {} } } }),
+    attrs: (id) => fixtureStates[id],
+    registry: (id) => fixtureRegistry[id],
+    state: (id) => (on.get(id) ?? true) ? "on" : "off",
+    isOn: (id) => on.get(id) ?? true,
     t: (key) => key,
     addStrings() {},
     registerSettings() {},
@@ -43,6 +47,14 @@ function load({ version = 1, isAdmin = true, isOn = true } = {}) {
       };
     },
     open: (key) => opened.push(key),
+    ui: {
+      sliderRow(options) {
+        const row = HC.row(options.icon, options.name, options);
+        row.refresh = () => { options.inert(); options.get(); };
+        row.getAttribute = (key) => row[key];
+        return row;
+      },
+    },
     confirm: (_, doCall) => doCall(),
     call: (domain, action, data) => calls.push([domain, action, JSON.parse(JSON.stringify(data))]),
   };
@@ -50,7 +62,7 @@ function load({ version = 1, isAdmin = true, isOn = true } = {}) {
     window: { HomeControl: HC },
     document: { createElement: () => ({}) },
   });
-  return { pages, calls, opened };
+  return { pages, calls, opened, on };
 }
 
 function render(page, id) {
@@ -67,11 +79,42 @@ test("registers only for v1 administrators", () => {
 test("main page lists the H60A6 fixture once and supports keyboard navigation", () => {
   const { pages, opened } = load();
   const rows = render(pages["gv-home"]);
-  assert.equal(rows.length, 1);
+  assert.deepEqual(rows.map(({ name }) => name), ["Ceiling", "Second"]);
   assert.equal(rows[0].name, "Ceiling");
   assert.equal(rows[0].role, "button");
   rows[0].keydown({ target: rows[0], key: "Enter", preventDefault() {} });
+  assert.deepEqual(opened, ["gv-device:" + mainId]);
+});
+
+test("brightness commits and keyboard changes only address the selected light", () => {
+  const { pages, calls, opened } = load();
+  const [, slider, scenes] = render(pages["gv-device"], mainId);
+  assert.equal(slider.role, "slider");
+  assert.equal(slider.options.get(), 49);
+  assert.equal(slider.options.live, undefined);
+  slider.options.commit(64);
+  slider.keydown({ key: "ArrowRight", preventDefault() {} });
+  scenes.options.tap();
   assert.deepEqual(opened, ["gv-scenes:" + mainId]);
+  assert.deepEqual(calls, [
+    ["light", "turn_on", { entity_id: mainId, brightness_pct: 64 }],
+    ["light", "turn_on", { entity_id: mainId, brightness_pct: 65 }],
+  ]);
+});
+
+test("the brightness slider cannot wake a light that goes off after opening", () => {
+  const { pages, calls, on } = load();
+  const [, slider] = render(pages["gv-device"], mainId);
+  slider.options.commit(0);
+  slider.options.commit(101);
+  on.set(mainId, false);
+  slider.refresh();
+  assert.equal(slider["aria-disabled"], "true");
+  assert.equal(slider.tabIndex, -1);
+  slider.options.commit(50);
+  assert.equal(render(pages["gv-device"], mainId).length, 2);
+  assert.equal(render(pages["gv-device"], "light.other")[0].textContent, "gv_empty");
+  assert.deepEqual(calls, []);
 });
 
 test("scene and preview call only the selected fixture", () => {

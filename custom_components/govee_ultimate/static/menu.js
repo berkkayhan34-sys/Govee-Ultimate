@@ -5,9 +5,12 @@
 
   const domain = "govee_ultimate";
   const mainPage = "gv-home";
+  const devicePage = "gv-device";
   const scenePage = "gv-scenes";
   HC.addStrings({
     gv_title: "Govee Ultimate",
+    gv_device: "Light",
+    gv_brightness: "Brightness",
     gv_scenes: "Scenes",
     gv_preview: "Preview moving point",
     gv_preview_confirm: "Run a three-second preview on this light?",
@@ -19,6 +22,8 @@
   });
   HC.addStrings({
     gv_title: "Govee Ultimate",
+    gv_device: "Işık",
+    gv_brightness: "Parlaklık",
     gv_scenes: "Sahneler",
     gv_preview: "Hareketli noktayı önizle",
     gv_preview_confirm: "Bu ışıkta üç saniyelik önizleme başlatılsın mı?",
@@ -65,6 +70,55 @@
     return row;
   }
 
+  function brightnessPercent(id) {
+    const brightness = HC.attrs(id)?.brightness;
+    return Number.isInteger(brightness) && brightness >= 1 && brightness <= 255
+      ? Math.max(1, Math.round(brightness * 100 / 255))
+      : null;
+  }
+
+  function brightnessRow(id) {
+    const name = HC.t("gv_brightness");
+    const canAdjust = () => owns(id) && HC.isOn(id) && brightnessPercent(id) !== null;
+    function get() {
+      const value = brightnessPercent(id) ?? 1;
+      row.setAttribute("aria-valuenow", value);
+      return value;
+    }
+    function inert() {
+      const disabled = !canAdjust();
+      row.tabIndex = disabled ? -1 : 0;
+      row.setAttribute("aria-disabled", String(disabled));
+      return disabled;
+    }
+    function commit(value) {
+      if (!canAdjust() || !Number.isInteger(value) || value < 1 || value > 100) return;
+      row.setAttribute("aria-valuenow", value);
+      HC.call("light", "turn_on", { entity_id: id, brightness_pct: value });
+    }
+    const row = HC.ui.sliderRow({
+      icon: "bright", name, min: 1, max: 100, step: 1,
+      get, fmt: (value) => value + "%", on: canAdjust, inert, commit,
+    });
+    row.setAttribute("role", "slider");
+    row.setAttribute("aria-label", name);
+    row.setAttribute("aria-valuemin", "1");
+    row.setAttribute("aria-valuemax", "100");
+    row.addEventListener("keydown", (event) => {
+      if (!canAdjust()) return;
+      const current = Number(row.getAttribute("aria-valuenow"));
+      const values = {
+        ArrowUp: current + 1, ArrowRight: current + 1,
+        ArrowDown: current - 1, ArrowLeft: current - 1,
+        Home: 1, End: 100,
+      };
+      if (!Object.hasOwn(values, event.key)) return;
+      event.preventDefault();
+      commit(Math.max(1, Math.min(100, values[event.key])));
+    });
+    row.refresh();
+    return row;
+  }
 
   HC.registerPage(mainPage, "gv_title", "lights", (body) => {
     const lights = Object.keys(HC.hass().states).filter(owns).sort();
@@ -75,9 +129,23 @@
       const stateKey = state === "on" ? "gv_on" : state === "off" ? "gv_off" : "gv_unavailable";
       body.appendChild(actionRow(name, {
         sub: () => HC.t(stateKey),
-        tap: () => HC.open(scenePage + ":" + id, true),
+        tap: () => HC.open(devicePage + ":" + id, true),
       }));
     }
+  });
+
+  HC.registerPage(devicePage, "gv_device", "lights", (body, id) => {
+    if (typeof id !== "string" || !owns(id)) {
+      addText(body, HC.t("gv_empty"));
+      return;
+    }
+    addText(body, HC.attrs(id)?.friendly_name || id);
+    if (HC.ui?.sliderRow && HC.isOn(id) && brightnessPercent(id) !== null) {
+      body.appendChild(brightnessRow(id));
+    }
+    body.appendChild(actionRow(HC.t("gv_scenes"), {
+      tap: () => HC.open(scenePage + ":" + id, true),
+    }));
   });
 
   HC.registerPage(scenePage, "gv_scenes", "lights", (body, id) => {
