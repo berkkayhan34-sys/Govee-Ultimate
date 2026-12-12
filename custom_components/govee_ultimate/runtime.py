@@ -12,6 +12,7 @@ from pathlib import Path
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
+from .coexistence import CoexistenceActions
 from .core.lan_protocol import MAX_KELVIN, MIN_KELVIN, Discovery
 from .core.session import LightSession
 from .transports.lan import SCAN_RESPONSE_WINDOW, LanHub
@@ -36,9 +37,14 @@ class Runtime:
     """Own the listener, address assignments and confirmed devices."""
 
     def __init__(
-        self, interfaces: tuple[IPv4Address, ...], ranges: dict[str, tuple[int, int]]
+        self,
+        hass: HomeAssistant,
+        interfaces: tuple[IPv4Address, ...],
+        ranges: dict[str, tuple[int, int]],
     ) -> None:
         self.hub = LanHub(interfaces, self._discover)
+        self.actions = CoexistenceActions(hass)
+        self.lan_bound = True
         self.devices: dict[str, LightSession] = {}
         self._addresses: dict[IPv4Address, str] = {}
         self._announced: set[str] = set()

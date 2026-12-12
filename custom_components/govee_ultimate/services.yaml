@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+set_segment_color:
+  name: Set H60A6 zone color over Bluetooth
+  description: Send a ring or center color through the configured H60A6 Local Bluetooth connection.
+  fields:
+    entity_id:
+      name: Main light
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: govee_h60a6_local
+              domain: light
+    segment:
+      name: Zone
+      required: true
+      selector:
+        select:
+          options:
+            - ring
+            - center
+    rgb_color:
+      name: RGB color
+      required: true
+      selector:
+        color_rgb:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+play_effect:
+  name: Preview H60A6 moving point
+  description: Send a bounded LAN animation preview to an already-on H60A6. The result counts datagrams sent.
+  fields:
+    entity_id:
+      name: Main light
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: govee_h60a6_local
+              domain: light
+    frames_per_second:
+      name: Test frame rate
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 12
+          mode: box
+    arm_delay_ms:
+      name: Delay before the first frame in milliseconds
+      required: true
+      selector:
+        number:
+          min: 80
+          max: 2000
+          mode: box
+    duration:
+      name: Duration in seconds
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 30
+          mode: box
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:

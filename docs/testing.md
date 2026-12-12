@@ -69,3 +69,13 @@ do not connect to Bluetooth, a live cloud account or any light.
 The owner waived the 24-hour test and set a three-minute maximum per
 test until Phase 5. A passed protocol test does not confirm runtime or
 hardware acceptance.
+
+## Coexistence smoke test
+
+Leave the current UDP 4002 owner installed. Check Ultimate diagnostics
+for `lan_listener: occupied` and verify that its actions are registered.
+On a configured H60A6 Local main light, try the ring and center separately
+through `govee_ultimate.set_segment_color`. Restore the original fixture
+state. Run `govee_ultimate.play_effect` only while the fixture is on, with
+a short duration. Its response counts transmitted frames. Actual motion,
+frame rate, and restored appearance require independent observation.

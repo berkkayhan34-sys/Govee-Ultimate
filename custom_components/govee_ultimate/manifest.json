@@ -1,6 +1,7 @@
 {
   "domain": "govee_ultimate",
   "name": "Govee Ultimate",
+  "after_dependencies": ["govee_h60a6_local", "govee_light_local", "govee_lights"],
   "codeowners": ["@berkkayhan34-sys"],
   "config_flow": true,
   "dependencies": ["network"],

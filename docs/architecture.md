@@ -38,3 +38,16 @@ measured timing and serializes frame playback with other light commands.
 That caller also owns the snapshot and checks whether restoration is
 still appropriate. The player attempts to disarm and invokes
 that restoration policy on exit.
+
+## Coexistence with existing Govee integrations
+
+Known LAN integrations initialize before Govee Ultimate when configured.
+If UDP 4002 is already bound, Ultimate loads its actions without starting
+LAN discovery or polling. The current listener keeps device state. A
+reload can retry the native LAN bind after the other owner is removed.
+
+H60A6 actions resolve the main light through the entity registry. The
+Bluetooth action calls the documented H60A6 Local segment service and
+requires its Bluetooth configuration. The bounded LAN preview uses an
+ephemeral send socket, stops on a main-light state change, and disarms
+without replaying a snapshot. The provider still owns the light state.

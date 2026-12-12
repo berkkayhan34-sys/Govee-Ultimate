@@ -25,6 +25,7 @@ async def async_get_config_entry_diagnostics(
     """Return model and operational status only."""
     runtime = entry.runtime_data
     return {
+        "lan_listener": "bound" if runtime.lan_bound else "occupied",
         "devices": [
             _device_status(runtime, device)
             for device in runtime.devices.values()
