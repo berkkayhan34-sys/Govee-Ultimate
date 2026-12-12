@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Govee Ultimate integration entry lifecycle."""
 
+import logging
 from errno import EADDRINUSE
 from ipaddress import IPv4Address
 
@@ -11,6 +12,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 
 from .runtime import GoveeConfigEntry, Runtime, load_temperature_ranges
 
+_LOGGER = logging.getLogger(__name__)
 PLATFORMS = (Platform.LIGHT, Platform.SENSOR)
 
 
@@ -34,6 +36,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> boo
                 "Could not open the Govee LAN listener on UDP port 4002"
             ) from None
         runtime.lan_bound = False
+        _LOGGER.info(
+            "UDP 4002 is occupied; Govee Ultimate actions will coexist without a LAN listener"
+        )
 
     entry.runtime_data = runtime
     try:

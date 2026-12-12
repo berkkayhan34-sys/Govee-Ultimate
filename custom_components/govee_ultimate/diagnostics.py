@@ -30,7 +30,7 @@ async def async_get_config_entry_diagnostics(
             _device_status(runtime, device)
             for device in runtime.devices.values()
             if device.state is not None
-        ]
+        ],
     }
 
 
