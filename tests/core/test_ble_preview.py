@@ -5,6 +5,7 @@ import asyncio
 import unittest
 
 from core.ble_preview import play_ring, ring_packets
+from core.effects import RingEffect
 
 
 class BlePreviewTests(unittest.IsolatedAsyncioTestCase):
@@ -26,7 +27,9 @@ class BlePreviewTests(unittest.IsolatedAsyncioTestCase):
                 stop.set()
 
         async with asyncio.timeout(1):
-            count = await play_ring(write, stop, 10, 0)
+            count = await play_ring(
+                write, stop, 10, 0, RingEffect(((64, 0, 0),), 5, True)
+            )
         self.assertEqual(count, 2)
         self.assertEqual(
             writes,

@@ -2,6 +2,7 @@
 """Actions that leave the legacy Home Assistant integrations in charge of state."""
 
 import asyncio
+from pathlib import Path
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -15,6 +16,7 @@ from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN
 from .core.ble_preview import play_ring, ring_packets
+from .core.effects import RingEffect, parse_ring_effect
 
 H60A6_PROVIDER = "govee_h60a6_local"
 SET_SEGMENT = "set_segment_color"
@@ -35,11 +37,17 @@ _SEGMENT_SCHEMA = vol.Schema(
 _EFFECT_SCHEMA = vol.Schema(
     {
         **_TARGET,
-        vol.Required("frames_per_second"): vol.All(int, vol.Range(min=1, max=12)),
+        vol.Optional("frames_per_second"): vol.All(int, vol.Range(min=1, max=12)),
         vol.Required("arm_delay_ms"): vol.All(int, vol.Range(min=80, max=2000)),
         vol.Required("duration"): vol.All(int, vol.Range(min=1, max=30)),
     }
 )
+
+
+def _load_ring_effect() -> RingEffect:
+    source = Path(__file__).with_name("catalogue") / "h60a6_moving_point.json"
+    with source.open("rb") as file:
+        return parse_ring_effect(file.read(1025))
 
 
 class CoexistenceActions:
@@ -194,6 +202,7 @@ class CoexistenceActions:
         )
         timer = None
         try:
+            effect = await self.hass.async_add_executor_job(_load_ring_effect)
             before = None
             async with asyncio.timeout(12):
                 for _ in range(3):
@@ -247,8 +256,9 @@ class CoexistenceActions:
                     count = await play_ring(
                         write,
                         stop,
-                        call.data["frames_per_second"],
+                        call.data.get("frames_per_second", effect.frames_per_second),
                         call.data["arm_delay_ms"] / 1000,
+                        effect,
                     )
             finally:
                 if started_writing and not changed:

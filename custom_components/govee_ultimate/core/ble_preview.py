@@ -5,11 +5,10 @@ import asyncio
 from collections.abc import Awaitable, Callable
 
 from .ble_protocol import RING_MASK, segment_color
-from .effects import RING_SEGMENTS, moving_point
+from .effects import RING_SEGMENTS, RingEffect, moving_point
 from .lan_protocol import RGB
 
 BLACK = (0, 0, 0)
-PALETTE = ((64, 0, 0), (0, 32, 64))
 
 
 def ring_packets(colors: tuple[RGB, ...]) -> list[bytes]:
@@ -27,6 +26,7 @@ async def play_ring(
     stop: asyncio.Event,
     frames_per_second: int,
     delay: float,
+    effect: RingEffect,
 ) -> int:
     """Move a point on the ring while leaving the center and power untouched."""
     loop = asyncio.get_running_loop()
@@ -38,7 +38,11 @@ async def play_ring(
     step = 0
     while not stop.is_set():
         colors = moving_point(
-            step, PALETTE, clockwise=True, background=BLACK, center=BLACK
+            step,
+            effect.palette,
+            clockwise=effect.clockwise,
+            background=BLACK,
+            center=BLACK,
         )[:-1]
         packets = [] if count else [segment_color(RING_MASK, BLACK)]
         packets.extend(

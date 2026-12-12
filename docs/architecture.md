@@ -58,3 +58,10 @@ scenes they report, and to offer an explicitly confirmed short preview
 on an already-on H60A6. The preview action is intentionally absent from
 the declaration's color-effect actions because it has a different input
 contract. The two integrations do not import one another.
+
+The H60A6 moving-point preset is in `catalogue/h60a6_moving_point.json`.
+Version 1 defines the pattern, a palette of one to five RGB triples,
+the default frames per second, and the rotation direction. Runtime
+validation rejects unsupported versions, unknown fields and invalid
+bounds. The catalogue's verified Bluetooth preview rate of 5 fps is
+the requested rate from the fixture test. It is not a maximum rating.

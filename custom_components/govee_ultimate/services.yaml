@@ -43,8 +43,7 @@ play_effect:
             - integration: govee_h60a6_local
               domain: light
     frames_per_second:
-      name: Test frame rate
-      required: true
+      name: Frame rate override
       selector:
         number:
           min: 1
