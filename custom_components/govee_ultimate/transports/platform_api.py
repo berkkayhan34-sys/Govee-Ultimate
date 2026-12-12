@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""HTTPS boundary for the official, read-only Govee Platform API catalogue."""
+"""HTTPS boundary for the official Govee Platform API catalogue and DIY control."""
 
 import json
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
 
 from ..core.platform_api import (
+    CONTROL_PATH,
     DEVICES_PATH,
     DIY_PATH,
     PlatformCatalogue,
@@ -23,7 +24,11 @@ def platform_catalogue(session: ClientSession, api_key: str) -> PlatformCatalogu
     async def request(
         method: str, path: str, payload: dict | None
     ) -> tuple[int, object]:
-        if (method, path) not in {("GET", DEVICES_PATH), ("POST", DIY_PATH)}:
+        if (method, path) not in {
+            ("GET", DEVICES_PATH),
+            ("POST", DIY_PATH),
+            ("POST", CONTROL_PATH),
+        }:
             raise PlatformError("Unsupported Govee Platform API operation")
         try:
             async with session.request(

@@ -90,3 +90,11 @@ gives the arming vector `BB 00 01 B1 01 0A`. Per-model stream support,
 arming delay, frame rate, physical zone order and post-disarm state
 still require measurement. The fixture renderer uses a logical ring
 plus center layout. That layout does not establish the LAN wire order.
+
+DIY activation uses the documented Platform API device-control endpoint
+with dynamic scene capability, instance `diyScene`, and the integer value
+from that target's returned catalogue. Sources are the
+[Govee device discovery](https://developer.govee.com/reference/get-you-devices)
+and [device control](https://developer.govee.com/reference/control-you-devices)
+references. The actuator response is correlated by request ID and is not
+treated as optical evidence.

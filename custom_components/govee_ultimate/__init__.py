@@ -45,7 +45,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> boo
         raise ConfigEntryNotReady("No enabled IPv4 network interface for Govee LAN")
 
     ranges = await hass.async_add_executor_job(load_temperature_ranges)
-    runtime = Runtime(hass, interfaces, ranges)
+    runtime = Runtime(hass, entry, interfaces, ranges)
     try:
         await runtime.hub.open()
     except OSError as error:
@@ -65,6 +65,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> boo
         await runtime.close()
         raise
     runtime.actions.register()
+    runtime.cloud.register()
     if runtime.lan_bound:
         runtime.start(entry, hass)
     return True
@@ -75,6 +76,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> bo
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
 
+    entry.runtime_data.cloud.close()
     await entry.runtime_data.actions.close()
     await entry.runtime_data.close()
     return True

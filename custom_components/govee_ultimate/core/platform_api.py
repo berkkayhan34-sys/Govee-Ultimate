@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Read-only Platform API discovery and DIY scene listing."""
+"""Platform API discovery, DIY catalogue and activation."""
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -10,6 +10,7 @@ from .lan_protocol import DEVICE_ID, SKU
 
 DEVICES_PATH = "/router/api/v1/user/devices"
 DIY_PATH = "/router/api/v1/device/diy-scenes"
+CONTROL_PATH = "/router/api/v1/device/control"
 REQUEST_INTERVAL = 2.0
 RATE_LIMIT_COOLDOWN = 60.0
 
@@ -122,6 +123,31 @@ class PlatformCatalogue:
                     ):
                         scenes.append(DiyScene(name, value))
         return tuple(dict.fromkeys(scenes))
+
+    async def activate_diy_scene(
+        self, sku: str, identity: str, scene: DiyScene
+    ) -> None:
+        """Apply a scene previously returned by this device's DIY catalogue."""
+        if not _valid_identity(sku, identity):
+            raise ValueError("Invalid Govee device identity")
+        if type(scene.value) is not int or not 0 <= scene.value <= 2**63 - 1:
+            raise ValueError("Invalid Govee DIY scene identifier")
+        await self._fetch(
+            "POST",
+            CONTROL_PATH,
+            {
+                "requestId": str(uuid4()),
+                "payload": {
+                    "sku": sku,
+                    "device": identity.upper(),
+                    "capability": {
+                        "type": "devices.capabilities.dynamic_scene",
+                        "instance": "diyScene",
+                        "value": scene.value,
+                    },
+                },
+            },
+        )
 
 
 def _valid_identity(sku: object, identity: object) -> bool:

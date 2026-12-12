@@ -12,6 +12,7 @@ from pathlib import Path
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
+from .cloud_actions import CloudActions
 from .coexistence import CoexistenceActions
 from .core.lan_protocol import MAX_KELVIN, MIN_KELVIN, Discovery
 from .core.session import LightSession
@@ -39,6 +40,7 @@ class Runtime:
     def __init__(
         self,
         hass: HomeAssistant,
+        entry: ConfigEntry,
         interfaces: tuple[IPv4Address, ...],
         ranges: dict[str, tuple[int, int]],
     ) -> None:
@@ -46,6 +48,7 @@ class Runtime:
         self.actions = CoexistenceActions(hass)
         self.lan_bound = True
         self.devices: dict[str, LightSession] = {}
+        self.cloud = CloudActions(hass, entry, self.devices)
         self._addresses: dict[IPv4Address, str] = {}
         self._announced: set[str] = set()
         self._listeners: set[Callable[[LightSession], None]] = set()

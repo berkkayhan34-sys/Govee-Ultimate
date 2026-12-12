@@ -32,7 +32,7 @@ set_segment_color:
 
 play_effect:
   name: Preview H60A6 moving point
-  description: Send a bounded LAN animation preview to an already-on H60A6. The result counts datagrams sent.
+  description: Run a bounded Bluetooth animation on a powered-on H60A6 in static RGB mode. The result includes frame count and ring restoration.
   fields:
     entity_id:
       name: Main light
@@ -66,6 +66,40 @@ play_effect:
           min: 1
           max: 30
           mode: box
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+list_diy_scenes:
+  name: List Govee DIY scenes
+  description: Return the DIY scene names published for this light by the configured account.
+  fields:
+    entity_id:
+      name: Govee light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+
+play_diy_scene:
+  name: Play a Govee DIY scene
+  description: Run an exact scene name from the configured account's catalogue for this light.
+  fields:
+    entity_id:
+      name: Govee light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    scene:
+      name: Exact scene name
+      required: true
+      selector:
+        text:
     confirm:
       name: Confirm light change
       required: true

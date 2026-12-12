@@ -87,7 +87,7 @@ async def test_light_action_requires_confirmation_and_resolves_provider(
     assert recorded == [{"entity_id": zone.entity_id, "rgb_color": [10, 20, 30]}]
 
     hass.states.async_set(entity.entity_id, "off")
-    with pytest.raises(HomeAssistantError, match="Turn on the H60A6"):
+    with pytest.raises(HomeAssistantError, match="requires a powered-on H60A6"):
         entry_data = {**entry.data, "host": "192.168.1.100"}
         hass.config_entries.async_update_entry(entry, data=entry_data)
         await hass.services.async_call(

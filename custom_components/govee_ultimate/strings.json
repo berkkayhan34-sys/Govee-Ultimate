@@ -10,6 +10,28 @@
       "already_configured": "Govee Ultimate is already configured."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Govee Platform API",
+        "description": "Leave the key blank to keep the existing settings.",
+        "data": {
+          "api_key": "New API key",
+          "remove_key": "Remove the saved key"
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "The Govee API key is invalid.",
+      "cloud_unavailable": "The Govee Platform API could not be reached."
+    }
+  },
+  "issues": {
+    "invalid_api_key": {
+      "title": "Govee Platform API key rejected",
+      "description": "Open Govee Ultimate options to replace or remove the saved API key."
+    }
+  },
   "entity": {
     "sensor": {
       "active_transport": {

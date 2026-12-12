@@ -52,3 +52,10 @@ confirmation. They resolve a loaded H60A6 provider entry from the main
 entity registry, never accept a destination or raw frame through the
 action, and reject off-state previews and zone color requests. The preview has bounded pacing and
 duration and sends a disarm on exit. It does not issue a power command.
+
+The optional Platform API key stays in the Home Assistant config entry
+options and is never prefilled in the options form. Activation resolves
+an exact unambiguous DIY name from that target's current catalogue and
+rechecks the configured account and entity before sending one write.
+An invalid credential creates a redacted repair issue. The write is not
+retried automatically. The read and write share the same account pace.

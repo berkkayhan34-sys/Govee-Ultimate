@@ -97,3 +97,24 @@ class PlatformCatalogueTests(unittest.IsolatedAsyncioTestCase):
             InvalidKey, "^Govee Platform API rejected the configured key$"
         ):
             await PlatformCatalogue(request).devices()
+
+    async def test_diy_activation_uses_dynamic_scene_control(self):
+        async def request(method, path, body):
+            self.assertEqual((method, path), ("POST", "/router/api/v1/device/control"))
+            self.assertEqual(
+                body["payload"],
+                {
+                    "sku": "H618E",
+                    "device": DEVICE,
+                    "capability": {
+                        "type": "devices.capabilities.dynamic_scene",
+                        "instance": "diyScene",
+                        "value": 8216931,
+                    },
+                },
+            )
+            return 200, {"requestId": body["requestId"], "code": 200}
+
+        await PlatformCatalogue(request).activate_diy_scene(
+            "H618E", DEVICE, DiyScene("Xmas lights 2", 8216931)
+        )

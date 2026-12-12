@@ -10,6 +10,28 @@
       "already_configured": "Govee Ultimate zaten yapılandırılmış."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Govee Platform API",
+        "description": "Mevcut ayarları korumak için anahtar alanını boş bırakın.",
+        "data": {
+          "api_key": "Yeni API anahtarı",
+          "remove_key": "Kayıtlı anahtarı kaldır"
+        }
+      }
+    },
+    "error": {
+      "invalid_key": "Govee API anahtarı geçersiz.",
+      "cloud_unavailable": "Govee Platform API hizmetine ulaşılamadı."
+    }
+  },
+  "issues": {
+    "invalid_api_key": {
+      "title": "Govee Platform API anahtarı reddedildi",
+      "description": "Kayıtlı anahtarı değiştirmek veya kaldırmak için Govee Ultimate seçeneklerini açın."
+    }
+  },
   "entity": {
     "sensor": {
       "active_transport": {

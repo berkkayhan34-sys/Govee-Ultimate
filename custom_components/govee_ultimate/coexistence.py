@@ -2,8 +2,6 @@
 """Actions that leave the legacy Home Assistant integrations in charge of state."""
 
 import asyncio
-import socket
-from ipaddress import IPv4Address
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -16,14 +14,11 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN
-from .core.effects import moving_point
-from .core.frame_player import play_frames
-from .core.lan_protocol import DEVICE_PORT
+from .core.ble_preview import play_ring, ring_packets
 
 H60A6_PROVIDER = "govee_h60a6_local"
 SET_SEGMENT = "set_segment_color"
 PLAY_EFFECT = "play_effect"
-BLACK = (0, 0, 0)
 
 _CHANNEL = vol.All(int, vol.Range(min=0, max=255))
 _TARGET = {
@@ -48,7 +43,7 @@ _EFFECT_SCHEMA = vol.Schema(
 
 
 class CoexistenceActions:
-    """Route explicit BLE writes and bounded LAN previews to registered fixtures."""
+    """Route explicit BLE writes and bounded previews to registered fixtures."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
@@ -144,38 +139,45 @@ class CoexistenceActions:
         finally:
             self._release(entity_id)
 
-    async def _play_effect(self, call: ServiceCall) -> dict[str, int]:
-        entity_id = call.data[ATTR_ENTITY_ID]
-        entry = self._target(entity_id)
-        config = entry.data | entry.options
-        try:
-            host = IPv4Address(config.get("host"))
-        except TypeError, ValueError:
-            raise HomeAssistantError(
-                "H60A6 Local does not have a valid LAN address."
-            ) from None
+    def _ble_client(self, entry: ConfigEntry):
+        # This interface is the same provider used for zone writes. A missing
+        # status or write method makes the preview unavailable, never LAN fallback.
+        provider = self.hass.data.get(H60A6_PROVIDER, {})
+        coordinator = provider.get("coordinators", {}).get(entry.entry_id)
+        client = getattr(coordinator, "client", None)
         if (
-            not host.is_private
-            or host.is_loopback
-            or host.is_reserved
-            or host.is_unspecified
-            or host.is_link_local
+            client is None
+            or not getattr(client, "ble_enabled", False)
+            or not callable(getattr(client, "async_get_ble_status", None))
+            or not callable(
+                getattr(getattr(client, "ble", None), "async_send_packets", None)
+            )
         ):
             raise HomeAssistantError(
-                "The H60A6 LAN address must be on the local network."
+                "This H60A6 provider has no available Bluetooth preview connection."
             )
+        return client
+
+    async def _play_effect(self, call: ServiceCall) -> dict[str, int | bool]:
+        entity_id = call.data[ATTR_ENTITY_ID]
+        entry = self._target(entity_id)
         state = self.hass.states.get(entity_id)
-        if state is None or state.state != STATE_ON:
+        if (
+            state is None
+            or state.state != STATE_ON
+            or state.attributes.get("color_mode") != "rgb"
+        ):
             raise HomeAssistantError(
-                "Turn on the H60A6 before starting the effect preview."
+                "The Bluetooth preview requires a powered-on H60A6 in RGB mode."
             )
+        client = self._ble_client(entry)
 
         stop, _ = self._reserve(entity_id)
-        loop = asyncio.get_running_loop()
-        timer = loop.call_later(call.data["duration"], stop.set)
+        changed = False
 
         @callback
         def state_changed(event) -> None:
+            nonlocal changed
             previous = event.data["old_state"]
             current = event.data["new_state"]
             if (
@@ -184,46 +186,94 @@ class CoexistenceActions:
                 or current.state != STATE_ON
                 or current.attributes != previous.attributes
             ):
+                changed = True
                 stop.set()
 
         unsubscribe = async_track_state_change_event(
             self.hass, [entity_id], state_changed
         )
-        rendered = 0
-
-        def render(step: int):
-            nonlocal rendered
-            rendered += 1
-            return moving_point(
-                step,
-                ((64, 0, 0), (0, 32, 64)),
-                clockwise=True,
-                background=BLACK,
-                center=BLACK,
-            )
-
-        async def keep_external_state() -> None:
-            # Disarm releases the overlay; the owning integration retains power and color.
-            # Replaying an old snapshot here could override a concurrent command.
-            return None
-
+        timer = None
         try:
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
-                udp.setblocking(False)
-                await play_frames(
-                    render=render,
-                    send=lambda packet: udp.sendto(packet, (str(host), DEVICE_PORT)),
-                    restore=keep_external_state,
-                    stop=stop,
-                    frames_per_second=call.data["frames_per_second"],
-                    arm_delay=call.data["arm_delay_ms"] / 1000,
+            async with asyncio.timeout(6):
+                before = await client.async_get_ble_status(timeout=3)
+            if (
+                before is None
+                or not before.is_on
+                or before.scene_code is not None
+                or before.color_temp_kelvin != 0
+                or len(before.ring_segments) != 12
+                or stop.is_set()
+            ):
+                raise HomeAssistantError(
+                    "The H60A6 must report a complete static RGB ring before preview."
                 )
-        except OSError:
+            baseline = tuple(
+                (brightness, tuple(rgb)) for brightness, rgb in before.ring_segments
+            )
+            restoration = ring_packets(tuple(rgb for _, rgb in baseline))
+            loop = asyncio.get_running_loop()
+            duration = call.data["duration"]
+            timer = loop.call_later(duration, stop.set)
+            started_writing = False
+
+            async def write(packets: list[bytes]) -> None:
+                nonlocal started_writing
+                if not stop.is_set():
+                    started_writing = True
+                    await client.ble.async_send_packets(packets)
+
+            try:
+                async with asyncio.timeout(duration + 3):
+                    count = await play_ring(
+                        write,
+                        stop,
+                        call.data["frames_per_second"],
+                        call.data["arm_delay_ms"] / 1000,
+                    )
+            finally:
+                if started_writing and not changed:
+                    async with asyncio.timeout(12):
+                        if client is not self._ble_client(self._target(entity_id)):
+                            raise HomeAssistantError(
+                                "The Bluetooth fixture changed during preview."
+                            )
+                        current = await client.async_get_ble_status(timeout=3)
+                        if (
+                            changed
+                            or current is None
+                            or not current.is_on
+                            or current.scene_code is not None
+                            or current.color_temp_kelvin != 0
+                        ):
+                            raise HomeAssistantError(
+                                "The Bluetooth fixture changed or became unavailable during preview."
+                            )
+                        await client.ble.async_send_packets(restoration)
+                        after = await client.async_get_ble_status(timeout=3)
+                        if (
+                            after is None
+                            or not after.is_on
+                            or tuple(
+                                (brightness, tuple(rgb))
+                                for brightness, rgb in after.ring_segments
+                            )
+                            != baseline
+                        ):
+                            raise HomeAssistantError(
+                                "The H60A6 did not confirm restoration of its original ring."
+                            )
+            return {
+                "frames_sent": count,
+                "ring_restored": started_writing and not changed,
+            }
+        except HomeAssistantError:
+            raise
+        except Exception:
             raise HomeAssistantError(
-                "The H60A6 effect datagram could not be sent."
+                "H60A6 Bluetooth preview or restoration failed."
             ) from None
         finally:
             unsubscribe()
-            timer.cancel()
+            if timer is not None:
+                timer.cancel()
             self._release(entity_id)
-        return {"frames_sent": rendered}

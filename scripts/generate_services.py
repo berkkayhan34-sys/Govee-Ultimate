@@ -22,10 +22,33 @@ def main() -> int:
     stale = []
     for language, (title, description, duplicate) in source.items():
         transport, result = metadata["DEVICE_TEXT"][language]
+        cloud = metadata["CLOUD_TEXT"][language]
         strings = {
             "config": {
                 "step": {"user": {"title": title, "description": description}},
                 "abort": {"already_configured": duplicate},
+            },
+            "options": {
+                "step": {
+                    "init": {
+                        "title": cloud["title"],
+                        "description": cloud["description"],
+                        "data": {
+                            "api_key": cloud["key"],
+                            "remove_key": cloud["remove"],
+                        },
+                    }
+                },
+                "error": {
+                    "invalid_key": cloud["invalid"],
+                    "cloud_unavailable": cloud["unavailable"],
+                },
+            },
+            "issues": {
+                "invalid_api_key": {
+                    "title": cloud["issue_title"],
+                    "description": cloud["issue_description"],
+                }
             },
             "entity": {
                 "sensor": {
