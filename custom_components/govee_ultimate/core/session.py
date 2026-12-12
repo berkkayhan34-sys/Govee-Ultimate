@@ -90,6 +90,8 @@ class LightSession:
 
         try:
             async with self._lock:
+                if sequence != self._sequence:
+                    return
                 if not self._assigned:
                     raise OSError("Govee LAN device has no assigned address")
                 discovery = self.discovery
@@ -105,23 +107,12 @@ class LightSession:
                     self.last_command_result = "firmware_guard"
                     raise UnsafeLanPowerOffError
 
-                initial = encode_intent(
-                    intent,
-                    needs_power=(
-                        not any(
-                            value is not None
-                            for value in (intent.brightness, intent.rgb, intent.kelvin)
-                        )
-                        or not self.online
-                        or self.state is None
-                        or self.state.on != intent.on
-                    ),
-                )
-                if not await self._send(initial, discovery):
+                initial = self._encode(intent)
+                if not await self._send(initial, discovery, sequence=sequence):
                     return
                 if not await self._verify(intent, sequence):
-                    retry = encode_intent(intent)
-                    if not await self._send(retry, discovery, retry_sequence=sequence):
+                    retry = self._encode(intent)
+                    if not await self._send(retry, discovery, sequence=sequence):
                         return
                     if not await self._verify(intent, sequence):
                         self.last_command_result = "unconfirmed"
@@ -143,20 +134,34 @@ class LightSession:
             return True
         if state is None:
             return False
-        self._last_seen = asyncio.get_running_loop().time()
+        self._accept(state)
         if not intent.matches(state):
             return False
 
         self.last_command_result = "confirmed"
-        self._accept(state)
         return True
+
+    def _encode(self, intent: Intent) -> tuple[bytes, ...]:
+        changes_appearance = any(
+            value is not None
+            for value in (intent.brightness, intent.rgb, intent.kelvin)
+        )
+        return encode_intent(
+            intent,
+            needs_power=(
+                not changes_appearance
+                or not self.online
+                or self.state is None
+                or self.state.on != intent.on
+            ),
+        )
 
     async def _send(
         self,
         packets: tuple[bytes, ...],
         discovery: Discovery,
         *,
-        retry_sequence: int | None = None,
+        sequence: int,
     ) -> bool:
         loop = asyncio.get_running_loop()
         for packet in packets:
@@ -167,7 +172,7 @@ class LightSession:
             if (
                 not self._assigned
                 or self.discovery != discovery
-                or (retry_sequence is not None and retry_sequence != self._sequence)
+                or sequence != self._sequence
             ):
                 return False
             self._io.send(discovery.host, packet)

@@ -96,7 +96,7 @@ class TestLanSession(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(light.state, ON)
         self.assertEqual(light.last_command_result, "unconfirmed")
         self.assertEqual(
-            [message["cmd"] for _, message in lan.sent], ["colorwc", "turn", "colorwc"]
+            [message["cmd"] for _, message in lan.sent], ["colorwc", "colorwc"]
         )
 
     async def test_each_light_progresses_independently(self):
@@ -157,3 +157,20 @@ class TestLanSession(unittest.IsolatedAsyncioTestCase):
         await poll
         self.assertIsNone(light.state)
         self.assertEqual(lan.sent, [])
+
+    async def test_rejected_white_keeps_reported_temperature_without_replaying_power(
+        self,
+    ):
+        reported = LightState(True, 70, (10, 20, 30), 3900)
+        lan = FakeLan(ON, reported, reported)
+        light = self.session(lan)
+        await light.refresh()
+
+        with self.assertRaises(CommandUnconfirmedError):
+            await light.apply(Intent(on=True, kelvin=4000))
+
+        self.assertEqual(light.state, reported)
+        self.assertEqual(light.last_command_result, "unconfirmed")
+        self.assertEqual(
+            [message["cmd"] for _, message in lan.sent], ["colorwc", "colorwc"]
+        )

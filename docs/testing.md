@@ -153,3 +153,10 @@ back off, matching its pre-test state. One H80A4 reported off; the other
 was unavailable during the final check. The temporary diagnostic
 integration and package were removed. Home Assistant was healthy and the
 0.2.2 candidate remained active.
+
+For Ultimate-owned LAN sockets, a failed white confirmation now keeps
+the temperature actually reported by the fixture. A retry on an already
+powered fixture sends the appearance command again without a second
+power-on packet. The fixture must report the requested value for the
+action to count as confirmed. The shared installation's legacy LAN
+owner was not modified by this change.
