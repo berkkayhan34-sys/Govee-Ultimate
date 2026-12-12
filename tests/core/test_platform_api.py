@@ -12,6 +12,10 @@ from core.platform_api import (
     PlatformCatalogue,
     PlatformError,
     RateLimited,
+    checked_music_value,
+    music_fields,
+    music_options,
+    snapshots,
 )
 
 DEVICE = "00:00:00:00:00:00:00:01"
@@ -118,3 +122,74 @@ class PlatformCatalogueTests(unittest.IsolatedAsyncioTestCase):
         await PlatformCatalogue(request).activate_diy_scene(
             "H618E", DEVICE, DiyScene("Xmas lights 2", 8216931)
         )
+
+
+class CloudFeaturesTests(unittest.IsolatedAsyncioTestCase):
+    async def test_control_payloads_for_snapshot_and_music(self):
+        sent = []
+
+        async def request(method, path, body):
+            self.assertEqual((method, path), ("POST", "/router/api/v1/device/control"))
+            sent.append(body["payload"]["capability"])
+            return 200, {"requestId": body["requestId"], "code": 200}
+
+        await PlatformCatalogue(request).activate_scene(
+            "H612F", DEVICE, "snapshot", DiyScene("Desk", 4)
+        )
+        await PlatformCatalogue(request).activate_music(
+            "H612F", DEVICE, {"musicMode": 1, "sensitivity": 16}
+        )
+        self.assertEqual(
+            sent,
+            [
+                {
+                    "type": "devices.capabilities.dynamic_scene",
+                    "instance": "snapshot",
+                    "value": 4,
+                },
+                {
+                    "type": "devices.capabilities.music_setting",
+                    "instance": "musicMode",
+                    "value": {"musicMode": 1, "sensitivity": 16},
+                },
+            ],
+        )
+
+    def test_only_advertised_settings_and_no_fabricated_snapshots(self):
+        capabilities = [
+            {
+                "type": "devices.capabilities.music_setting",
+                "instance": "musicMode",
+                "parameters": {
+                    "dataType": "STRUCT",
+                    "fields": [
+                        {
+                            "fieldName": "musicMode",
+                            "dataType": "ENUM",
+                            "required": True,
+                            "options": [{"name": "Rhythm", "value": 1}],
+                        },
+                        {
+                            "fieldName": "sensitivity",
+                            "dataType": "INTEGER",
+                            "required": True,
+                            "range": {"min": 10, "max": 70},
+                        },
+                    ],
+                },
+            }
+        ]
+        fields = music_fields(capabilities)
+        self.assertEqual(snapshots(capabilities), ())
+        self.assertEqual(music_options(fields), {1: "Rhythm"})
+        self.assertEqual(
+            checked_music_value(fields, {"musicMode": 1, "sensitivity": 16}),
+            {"musicMode": 1, "sensitivity": 16},
+        )
+        for invalid in (
+            {"musicMode": 0, "sensitivity": 16},
+            {"musicMode": 1},
+            {"musicMode": 1, "sensitivity": 100},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                checked_music_value(fields, invalid)

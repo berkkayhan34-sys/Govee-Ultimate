@@ -104,3 +104,81 @@ play_diy_scene:
       required: true
       selector:
         boolean:
+
+cloud_capabilities:
+  name: Read Govee cloud capabilities
+  description: List the snapshots and music modes the current account reports for this light.
+  fields:
+    entity_id:
+      name: Govee light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+
+play_cloud_snapshot:
+  name: Play a Govee snapshot
+  description: Play an exact named snapshot advertised for this light.
+  fields:
+    entity_id:
+      name: Govee light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    scene:
+      name: Exact snapshot name
+      required: true
+      selector:
+        text:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+play_cloud_music:
+  name: Play a Govee music mode
+  description: Start a music mode supported by the selected light's Govee cloud capabilities.
+  fields:
+    entity_id:
+      name: Govee light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    mode:
+      name: Music mode ID
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: box
+    sensitivity:
+      name: Sensitivity
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: slider
+    auto_color:
+      name: Automatic color
+      selector:
+        boolean:
+    rgb:
+      name: Packed RGB integer
+      selector:
+        number:
+          min: 0
+          max: 16777215
+          mode: box
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:

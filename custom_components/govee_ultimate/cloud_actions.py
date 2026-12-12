@@ -24,13 +24,28 @@ from .core.platform_api import (
     PlatformCatalogue,
     PlatformError,
     RateLimited,
+    checked_music_value,
+    music_fields,
+    music_options,
+    snapshots,
 )
 from .core.session import LightSession
 from .transports.platform_api import platform_catalogue
 
 LIST = "list_diy_scenes"
 PLAY = "play_diy_scene"
+CAPABILITIES = "cloud_capabilities"
+PLAY_SNAPSHOT = "play_cloud_snapshot"
+PLAY_MUSIC = "play_cloud_music"
+LAN_PROVIDER = "govee_lights"
 _TARGET = {vol.Required(ATTR_ENTITY_ID): cv.entity_id}
+_CONFIRMED = {**_TARGET, vol.Required("confirm"): vol.All(bool, vol.In([True]))}
+_NAMED_SCENE = vol.Schema(
+    {
+        **_CONFIRMED,
+        vol.Required("scene"): vol.All(cv.string, vol.Length(min=1, max=256)),
+    }
+)
 
 
 class CloudActions:
@@ -61,17 +76,33 @@ class CloudActions:
             supports_response=SupportsResponse.ONLY,
         )
         async_register_admin_service(
+            self._hass, DOMAIN, PLAY, self._play, schema=_NAMED_SCENE
+        )
+        async_register_admin_service(
             self._hass,
             DOMAIN,
-            PLAY,
-            self._play,
+            CAPABILITIES,
+            self._capabilities,
+            schema=vol.Schema(_TARGET),
+            supports_response=SupportsResponse.ONLY,
+        )
+        async_register_admin_service(
+            self._hass, DOMAIN, PLAY_SNAPSHOT, self._play_snapshot, schema=_NAMED_SCENE
+        )
+        async_register_admin_service(
+            self._hass,
+            DOMAIN,
+            PLAY_MUSIC,
+            self._play_music,
             schema=vol.Schema(
                 {
-                    **_TARGET,
-                    vol.Required("scene"): vol.All(
-                        cv.string, vol.Length(min=1, max=256)
+                    **_CONFIRMED,
+                    vol.Required("mode"): vol.All(int, vol.Range(min=0, max=255)),
+                    vol.Required("sensitivity"): vol.All(
+                        int, vol.Range(min=0, max=100)
                     ),
-                    vol.Required("confirm"): vol.All(bool, vol.In([True])),
+                    vol.Optional("auto_color"): bool,
+                    vol.Optional("rgb"): vol.All(int, vol.Range(min=0, max=16777215)),
                 }
             ),
         )
@@ -81,7 +112,7 @@ class CloudActions:
         self._active = False
         self._catalogue = None
         self._key = None
-        for action in (LIST, PLAY):
+        for action in (LIST, PLAY, CAPABILITIES, PLAY_SNAPSHOT, PLAY_MUSIC):
             self._hass.services.async_remove(DOMAIN, action)
 
     def _client(self) -> PlatformCatalogue:
@@ -128,6 +159,26 @@ class CloudActions:
                         and DEVICE_ID.fullmatch(device_id)
                     ):
                         return sku, device_id
+            if entity.platform == LAN_PROVIDER and entity.config_entry_id:
+                entry = self._hass.config_entries.async_get_entry(
+                    entity.config_entry_id
+                )
+                runtime = getattr(entry, "runtime_data", None)
+                device = getattr(runtime, "device", None)
+                if (
+                    entry is not None
+                    and entry.domain == LAN_PROVIDER
+                    and entry.state is ConfigEntryState.LOADED
+                    and entity.unique_id == getattr(runtime, "unique_device_id", None)
+                    and isinstance(sku := getattr(device, "sku", None), str)
+                    and sku == entry.data.get("lan_sku")
+                    and SKU.fullmatch(sku)
+                    and isinstance(
+                        device_id := getattr(device, "fingerprint", None), str
+                    )
+                    and DEVICE_ID.fullmatch(device_id)
+                ):
+                    return sku, device_id
         raise HomeAssistantError(
             "Select a registered Govee light with a known Platform API identity."
         )
@@ -152,14 +203,77 @@ class CloudActions:
                 raise HomeAssistantError(
                     "The requested DIY scene is absent or ambiguous on this light."
                 )
-            await asyncio.sleep(REQUEST_INTERVAL)
-            if client is not self._client() or target != self._target(entity_id):
-                raise HomeAssistantError(
-                    "The Govee account or target changed before scene activation."
-                )
+            await self._confirm_target(client, entity_id, target)
             await client.activate_diy_scene(*target, matches[0])
         except PlatformError as err:
             raise self._service_error(err) from None
+
+    async def _capabilities(self, call: ServiceCall) -> dict:
+        client = self._client()
+        try:
+            caps = await client.device_capabilities(
+                *self._target(call.data[ATTR_ENTITY_ID])
+            )
+        except PlatformError as err:
+            raise self._service_error(err) from None
+        return {
+            "snapshots": [entry.name for entry in snapshots(caps)],
+            "music_modes": [
+                {"id": mode, "name": name}
+                for mode, name in music_options(music_fields(caps)).items()
+            ],
+        }
+
+    async def _play_snapshot(self, call: ServiceCall) -> None:
+        client = self._client()
+        entity_id = call.data[ATTR_ENTITY_ID]
+        target = self._target(entity_id)
+        try:
+            caps = await client.device_capabilities(*target)
+            matches = [
+                item for item in snapshots(caps) if item.name == call.data["scene"]
+            ]
+            if len(matches) != 1:
+                raise HomeAssistantError(
+                    "The requested snapshot is absent or ambiguous on this light."
+                )
+            await self._confirm_target(client, entity_id, target)
+            await client.activate_scene(*target, "snapshot", matches[0])
+        except PlatformError as err:
+            raise self._service_error(err) from None
+
+    async def _play_music(self, call: ServiceCall) -> None:
+        client = self._client()
+        entity_id = call.data[ATTR_ENTITY_ID]
+        target = self._target(entity_id)
+        request = {
+            "musicMode": call.data["mode"],
+            "sensitivity": call.data["sensitivity"],
+        }
+        if "auto_color" in call.data:
+            request["autoColor"] = int(call.data["auto_color"])
+        if "rgb" in call.data:
+            request["rgb"] = call.data["rgb"]
+        try:
+            caps = await client.device_capabilities(*target)
+            fields = checked_music_value(music_fields(caps), request)
+            await self._confirm_target(client, entity_id, target)
+            await client.activate_music(*target, fields)
+        except ValueError:
+            raise HomeAssistantError(
+                "The requested music settings are unsupported on this light."
+            ) from None
+        except PlatformError as err:
+            raise self._service_error(err) from None
+
+    async def _confirm_target(
+        self, client: PlatformCatalogue, entity_id: str, target: tuple[str, str]
+    ) -> None:
+        await asyncio.sleep(REQUEST_INTERVAL)
+        if client is not self._client() or target != self._target(entity_id):
+            raise HomeAssistantError(
+                "The Govee account or target changed before activation."
+            )
 
     def _service_error(self, error: PlatformError) -> HomeAssistantError:
         if isinstance(error, InvalidKey):

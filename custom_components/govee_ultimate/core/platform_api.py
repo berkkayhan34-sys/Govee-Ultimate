@@ -104,34 +104,53 @@ class PlatformCatalogue:
             or not isinstance(capabilities := payload.get("capabilities"), list)
         ):
             raise PlatformError("Invalid Govee Platform API DIY scene response")
-        scenes = []
-        for capability in capabilities:
-            if (
-                isinstance(capability, dict)
-                and capability.get("instance") == "diyScene"
-                and isinstance(parameters := capability.get("parameters"), dict)
-                and parameters.get("dataType") == "ENUM"
-                and isinstance(options := parameters.get("options"), list)
-            ):
-                for option in options:
-                    if (
-                        isinstance(option, dict)
-                        and isinstance(name := option.get("name"), str)
-                        and 0 < len(name) <= 256
-                        and type(value := option.get("value")) is int
-                        and 0 <= value <= 2**63 - 1
-                    ):
-                        scenes.append(DiyScene(name, value))
-        return tuple(dict.fromkeys(scenes))
+        return _scene_options(capabilities, "diyScene")
+
+    async def device_capabilities(self, sku: str, identity: str) -> list:
+        """Return one exact account device's advertised capability records."""
+        if not _valid_identity(sku, identity):
+            raise ValueError("Invalid Govee device identity")
+        reply = await self._fetch("GET", DEVICES_PATH, None)
+        devices = reply.get("data")
+        if not isinstance(devices, list):
+            raise PlatformError("Invalid Govee Platform API device list")
+        matches = [
+            device.get("capabilities")
+            for device in devices
+            if isinstance(device, dict)
+            and device.get("sku") == sku
+            and isinstance(device.get("device"), str)
+            and device["device"].upper() == identity.upper()
+        ]
+        if len(matches) != 1 or not isinstance(matches[0], list):
+            raise PlatformError("The Govee account did not advertise this light")
+        return matches[0]
 
     async def activate_diy_scene(
         self, sku: str, identity: str, scene: DiyScene
     ) -> None:
         """Apply a scene previously returned by this device's DIY catalogue."""
+        await self.activate_scene(sku, identity, "diyScene", scene)
+
+    async def activate_scene(
+        self, sku: str, identity: str, instance: str, scene: DiyScene
+    ) -> None:
+        """Apply a reported DIY scene or snapshot without retrying."""
+        if instance not in {"diyScene", "snapshot"} or not _is_scene_id(scene.value):
+            raise ValueError("Invalid Govee scene")
+        await self._control(sku, identity, "dynamic_scene", instance, scene.value)
+
+    async def activate_music(
+        self, sku: str, identity: str, fields: dict[str, int]
+    ) -> None:
+        """Apply validated device-advertised music controls."""
+        await self._control(sku, identity, "music_setting", "musicMode", fields)
+
+    async def _control(
+        self, sku: str, identity: str, kind: str, instance: str, value: int | dict
+    ) -> None:
         if not _valid_identity(sku, identity):
             raise ValueError("Invalid Govee device identity")
-        if type(scene.value) is not int or not 0 <= scene.value <= 2**63 - 1:
-            raise ValueError("Invalid Govee DIY scene identifier")
         await self._fetch(
             "POST",
             CONTROL_PATH,
@@ -141,13 +160,119 @@ class PlatformCatalogue:
                     "sku": sku,
                     "device": identity.upper(),
                     "capability": {
-                        "type": "devices.capabilities.dynamic_scene",
-                        "instance": "diyScene",
-                        "value": scene.value,
+                        "type": f"devices.capabilities.{kind}",
+                        "instance": instance,
+                        "value": value,
                     },
                 },
             },
         )
+
+
+def _is_scene_id(value: object) -> bool:
+    return type(value) is int and 0 <= value <= 2**63 - 1
+
+
+def _scene_options(capabilities: list, instance: str) -> tuple[DiyScene, ...]:
+    scenes = []
+    for capability in capabilities:
+        if (
+            isinstance(capability, dict)
+            and capability.get("instance") == instance
+            and isinstance(parameters := capability.get("parameters"), dict)
+            and parameters.get("dataType") == "ENUM"
+            and isinstance(options := parameters.get("options"), list)
+        ):
+            for option in options:
+                if (
+                    isinstance(option, dict)
+                    and isinstance(name := option.get("name"), str)
+                    and 0 < len(name) <= 256
+                    and _is_scene_id(value := option.get("value"))
+                ):
+                    scenes.append(DiyScene(name, value))
+    return tuple(dict.fromkeys(scenes))
+
+
+def snapshots(capabilities: list) -> tuple[DiyScene, ...]:
+    """List named snapshots advertised for one device."""
+    return _scene_options(capabilities, "snapshot")
+
+
+def music_fields(capabilities: list) -> dict[str, dict]:
+    """Return the one unambiguous music field definition for this model."""
+    matches = [
+        cap["parameters"]["fields"]
+        for cap in capabilities
+        if isinstance(cap, dict)
+        and cap.get("type") == "devices.capabilities.music_setting"
+        and cap.get("instance") == "musicMode"
+        and isinstance(cap.get("parameters"), dict)
+        and cap["parameters"].get("dataType") == "STRUCT"
+        and isinstance(cap["parameters"].get("fields"), list)
+    ]
+    if len(matches) != 1:
+        return {}
+    fields = {}
+    for field in matches[0]:
+        if (
+            not isinstance(field, dict)
+            or not isinstance(name := field.get("fieldName"), str)
+            or name in fields
+        ):
+            return {}
+        fields[name] = field
+    return fields
+
+
+def music_options(fields: dict[str, dict]) -> dict[int, str]:
+    """Return strictly typed numeric mode IDs and their labels."""
+    options = fields.get("musicMode", {}).get("options")
+    if not isinstance(options, list):
+        return {}
+    return {
+        item["value"]: item["name"]
+        for item in options
+        if isinstance(item, dict)
+        and _is_scene_id(item.get("value"))
+        and isinstance(item.get("name"), str)
+        and 0 < len(item["name"]) <= 256
+    }
+
+
+def checked_music_value(
+    fields: dict[str, dict], requested: dict[str, int]
+) -> dict[str, int]:
+    """Reject unsupported values and missing required device parameters."""
+    if requested.get("musicMode") not in music_options(fields) or any(
+        name not in requested and field.get("required") is True
+        for name, field in fields.items()
+    ):
+        raise ValueError("Unsupported music mode or missing fields")
+    for name, value in requested.items():
+        field = fields.get(name, {})
+        if type(value) is not int:
+            raise ValueError("Invalid music field")
+        if field.get("dataType") == "ENUM":
+            options = field.get("options")
+            if isinstance(options, list) and any(
+                isinstance(option, dict)
+                and type(option.get("value")) is int
+                and option["value"] == value
+                for option in options
+            ):
+                continue
+        elif field.get("dataType") == "INTEGER":
+            limits = field.get("range")
+            if (
+                isinstance(limits, dict)
+                and type(limits.get("min")) is int
+                and type(limits.get("max")) is int
+                and limits["min"] <= value <= limits["max"]
+            ):
+                continue
+        raise ValueError("Unsupported music setting")
+    return requested
 
 
 def _valid_identity(sku: object, identity: object) -> bool:

@@ -98,3 +98,9 @@ from that target's returned catalogue. Sources are the
 and [device control](https://developer.govee.com/reference/control-you-devices)
 references. The actuator response is correlated by request ID and is not
 treated as optical evidence.
+
+The Platform device catalogue also publishes `snapshot` as a dynamic
+scene and `musicMode` as a music capability with typed fields. Ultimate
+accepts only device-advertised snapshot names, music modes and field
+values. Activation uses the same paced control endpoint as DIY.
+See [Govee's device capability reference](https://developer.govee.com/reference/get-you-devices).

@@ -16,7 +16,9 @@ preview requires a powered-on light and an observable static RGB ring.
 For account DIY scenes, use **Settings → Devices & services → Govee
 Ultimate → Configure** to enter a Govee Platform API key. The optional
 `govee_ultimate.list_diy_scenes` action lists the target's scene names.
-`govee_ultimate.play_diy_scene` uses an exact name and explicit confirmation.
+`govee_ultimate.play_diy_scene` uses an exact name and explicit confirmation. The `cloud_capabilities`
+action lists available snapshots and music modes. Use
+`play_cloud_snapshot` or `play_cloud_music` to start an advertised feature.
 
 See the [roadmap](docs/roadmap.md) for implementation and hardware acceptance.
 
