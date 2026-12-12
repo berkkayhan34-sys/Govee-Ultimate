@@ -59,7 +59,9 @@ frame as `A3 00 01 <count>` plus 15 bytes. Continuations use `A3 <sequence>`
 plus 17 bytes, with `FF` for the final continuation. A source header
 `50` is rewritten to `58`. Activation is `33 05 04` with a 16-bit
 little-endian scene code. The encoder requires the legacy length field
-to agree with the blob length. The A4 and Bluetooth write paths remain
+to agree with the blob length. The design and the H60A6 notes specify
+15 ms between parameter frames and 220 ms before activation. The uploader
+stops on a write failure. The A4 and live Bluetooth write paths remain
 unqualified. No app or third-party code was copied.
 
 ## Platform API catalogue

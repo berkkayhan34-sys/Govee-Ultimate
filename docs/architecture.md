@@ -28,7 +28,13 @@ Device identity is independent of transport. The newest explicit command
 wins over stale observations. Retry of an idempotent command is bounded, and
 a superseded power command cannot be replayed.
 
-The H60A6 BLE encoders and the LAN frame renderer and encoder currently
+The H60A6 BLE encoders and the LAN frame renderer, encoder and player currently
 run only in isolated tests. They have no connection to the light entity
 lifecycle. The Platform API catalogue is read-only and has a bounded
 HTTPS adapter. The config entry does not instantiate it yet.
+
+The player requires a caller that owns the light session, provides
+measured timing and serializes frame playback with other light commands.
+That caller also owns the snapshot and checks whether restoration is
+still appropriate. The player attempts to disarm and invokes
+that restoration policy on exit.

@@ -58,9 +58,10 @@ authorization for a live restart.
 ## Phase 2–4 offline checks
 
 The core suite verifies the ring and center masks, the length-tagged A3
-sequence, DIY response correlation and request limits, and distinct
-rendered frames and Razer binary commands. The expected packets come
-from the references in [protocol evidence](protocol.md). The BLE
+sequence and aborted writes, DIY response correlation and request limits,
+and distinct rendered frames and Razer binary commands. The player tests verify that
+stop and cancellation run cleanup even if the disarm write fails.
+The expected packets come from [protocol evidence](protocol.md). The BLE
 test inputs are synthetic examples constructed from the documented
 layout. The Razer arm packet is a published example. The offline tests
 do not connect to Bluetooth, a live cloud account or any light.
