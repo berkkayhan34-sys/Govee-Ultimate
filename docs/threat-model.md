@@ -51,3 +51,13 @@ an exact unambiguous DIY name from that target's current catalogue and
 rechecks the configured account and entity before sending one write.
 An invalid credential creates a redacted repair issue. The write is not
 retried automatically. The read and write share the same account pace.
+
+## Migration preview
+
+Only a Home Assistant administrator can request the report. It reads the
+registry, configured LAN identity and visible Ultimate LAN state. The
+response contains entity IDs and match outcomes. It excludes device
+fingerprints, credentials and addresses and performs no writes.
+Duplicate claims and unsupported providers require manual review.
+Govee LAN cannot authenticate a physical fixture, so a reported
+candidate does not authorize a cutover.

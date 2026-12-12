@@ -13,6 +13,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.typing import ConfigType
 
+from .const import DOMAIN
+from .migration import ACTION as MIGRATION_PREVIEW
+from .migration import register_preview
 from .runtime import GoveeConfigEntry, Runtime, load_temperature_ranges
 
 _LOGGER = logging.getLogger(__name__)
@@ -66,6 +69,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> boo
         raise
     runtime.actions.register()
     runtime.cloud.register()
+    register_preview(hass, entry, runtime.devices)
     if runtime.lan_bound:
         runtime.start(entry, hass)
     return True
@@ -75,6 +79,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> bo
     """Unload the entity platforms and release the shared LAN listener."""
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
+    hass.services.async_remove(DOMAIN, MIGRATION_PREVIEW)
 
     entry.runtime_data.cloud.close()
     await entry.runtime_data.actions.close()

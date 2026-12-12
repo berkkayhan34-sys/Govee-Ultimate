@@ -25,6 +25,7 @@ The `govee_ultimate.cloud_capabilities` action lists snapshots and music modes. 
 `play_cloud_snapshot` or `play_cloud_music` to start an advertised feature.
 
 See the [roadmap](docs/roadmap.md) for implementation and hardware acceptance.
+For an existing installation, see the [migration preview and pilot](docs/manual/migration.md).
 
 ## Test installation
 

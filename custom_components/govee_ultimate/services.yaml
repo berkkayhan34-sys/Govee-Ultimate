@@ -1,4 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+migration_preview:
+  name: Preview Govee migration candidates
+  description: List possible replacements for legacy light entities without changing configuration or lights.
+
 set_segment_color:
   name: Set H60A6 zone color over Bluetooth
   description: Send a ring or center color through the configured H60A6 Local Bluetooth connection.
