@@ -51,3 +51,13 @@ Bluetooth action calls Home Assistant light.turn_on on the provider zone and
 requires its Bluetooth configuration. The bounded LAN preview uses an
 ephemeral send socket, stops on a main-light state change, and disarms
 without replaying a snapshot. The provider still owns the light state.
+
+## Home Control v1
+
+Home Control discovers Govee Ultimate through its declarative
+`home_control.json` file. Ultimate serves one menu script. The script uses
+the dashboard's documented API to list supported lights and the named
+scenes they report, and to offer an explicitly confirmed short preview
+on an already-on H60A6. The preview action is intentionally absent from
+the declaration's color-effect actions because it has a different input
+contract. The two integrations do not import one another.

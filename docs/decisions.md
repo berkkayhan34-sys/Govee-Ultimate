@@ -47,4 +47,4 @@ başlangıç kararları.
   yakalamasıyla destekle ve `docs/protocol.md` dosyasına kaydet.
 - Faz 2: Hangi cihazların Bluetooth menzilinde olduğu donanım çalışmasında
   belirlenir.
-- Faz 5: Pano çalışmasından önce Govee Home ekran görüntülerini sahibinden iste.
+- Faz 5: Proje sahibi ön koşul testleri açıkken eklenti çalışmasını başlatmayı onayladı. Eklenti bağlantısı ve işlevsel cihaz/sahne listesi Home Control v1 ile ilerler. Govee Home ekranlarına göre görsel kabul ve ayrıntılı düzenleyiciler referans görüntüleri bekler.

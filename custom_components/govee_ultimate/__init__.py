@@ -4,16 +4,34 @@
 import logging
 from errno import EADDRINUSE
 from ipaddress import IPv4Address
+from pathlib import Path
 
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.components.network import async_get_enabled_source_ips
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers.typing import ConfigType
 
 from .runtime import GoveeConfigEntry, Runtime, load_temperature_ranges
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = (Platform.LIGHT, Platform.SENSOR)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Serve the Home Control v1 menu script for this Core process."""
+    if (http := getattr(hass, "http", None)) is not None:
+        await http.async_register_static_paths(
+            [
+                StaticPathConfig(
+                    "/govee_ultimate_static/menu.js",
+                    str(Path(__file__).with_name("static") / "menu.js"),
+                    cache_headers=False,
+                )
+            ]
+        )
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> bool:
