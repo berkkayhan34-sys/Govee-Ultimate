@@ -122,3 +122,34 @@ Run `node --test tests/frontend/home_control.test.cjs` for the admin/version
 gate, keyboard access, device targeting and preview constraints.
 The detailed screens, app-reference visual comparison and slider
 scenario 10 remain open.
+
+## Bluetooth fallback and LAN fixture retest
+
+On 2026-12-12, Home Assistant 2026.12.2 ran Govee Ultimate 0.2.2.
+An independent BLE probe moved a single lit H60A6 segment between
+three positions and read the same positions back from the fixture.
+The installed action then ran an eight-second Bluetooth preview.
+It wrote 36 frames and six independent device replies identified six
+different requested positions. The action checked all ring entries
+after cleanup and confirmed the original brightness and RGB values.
+The test provided a static RGB ring with a full 12-segment readback.
+The action refuses incomplete snapshots, white mode and active scenes.
+
+The existing LAN owner supplied fresh RGB and 45% brightness for the
+H60A6. It confirmed the restored original power. H60A6 white did not
+receive a LAN status reply at the requested 4000 K. H612F responded to
+LAN again and confirmed power, RGB, 43% brightness, and 4000 K. An H80A4
+confirmed power, RGB and 43% brightness. Its white target did not match
+the requested 4000 K during the observation window.
+
+The deployed account screen accepts a replacement key and registers
+DIY list/play actions. With no configured key, the live action failed
+before any cloud request. Local contract tests covered validation,
+pacing, and the activation payload. GTA VI still requires a real account
+that advertises that exact DIY scene.
+
+A separate power readback after the retest confirmed that H612F was
+back off, matching its pre-test state. One H80A4 reported off; the other
+was unavailable during the final check. The temporary diagnostic
+integration and package were removed. Home Assistant was healthy and the
+0.2.2 candidate remained active.
