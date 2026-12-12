@@ -142,6 +142,16 @@ An isolated browser fixture showed all four categories in Turkish,
 switched from Ocean to the Festival list, and recorded an explicitly
 confirmed GTA VI command addressed to the selected fixture.
 
+The ring page offers the H60A6's twelve verified logical segment indices.
+In a browser fixture, selecting 1 and 11 and confirming a color sent a
+single request addressed to those indices on the selected light. The
+music page loaded the selected strip's capabilities and sent the
+advertised mode and settings to that strip. The effects page defaults
+to five frames per second and three seconds. Frontend tests reject an
+out-of-range effect rate and music sensitivity. The concentric center
+layout, optical segment order and controls beyond the verified ring
+command are still pending.
+
 ## Bluetooth fallback and LAN fixture retest
 
 On 2026-12-12, Home Assistant 2026.12.2 ran Govee Ultimate 0.2.2.

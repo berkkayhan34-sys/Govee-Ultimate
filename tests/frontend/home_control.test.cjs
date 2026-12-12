@@ -22,15 +22,17 @@ const registry = {
 
 function element() {
   return {
-    children: [], isConnected: true,
+    children: [], isConnected: true, style: {},
     appendChild(item) { this.children.push(item); },
     replaceChildren(...items) { this.children = items; },
     setAttribute(key, value) { this[key] = value; },
     addEventListener(type, listener) { this[type] = listener; },
+    reportValidity() { return Number.isInteger(Number(this.value)) &&
+      String(this.value) !== "" && Number(this.value) >= this.min && Number(this.value) <= this.max; },
   };
 }
 
-function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy } = {}) {
+function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segments, music } = {}) {
   const pages = {};
   const calls = [];
   const opened = [];
@@ -49,6 +51,12 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy } = {})
     services.play_diy_scene = {};
   }
   const fixtureRegistry = { ...registry, [secondId]: { platform: "govee_ultimate" } };
+  if (segments) services.set_segments = {};
+  if (music) {
+    services.cloud_capabilities = {};
+    services.play_cloud_music = {};
+    fixtureRegistry[secondId] = { platform: "govee_lights", unique_id: "test-lan-light" };
+  }
   const on = new Map([[mainId, isOn]]);
   const HC = {
     version, isAdmin,
@@ -81,6 +89,7 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy } = {})
     confirm: (_, doCall) => doCall(),
     async serviceResponse(domain, action, data) {
       requests.push([domain, action, data.entity_id]);
+      if (action === "cloud_capabilities") return music;
       return { scenes: action === "list_local_scenes" ? catalogue : diy };
     },
     call: (domain, action, data) => calls.push([domain, action, JSON.parse(JSON.stringify(data))]),
@@ -197,5 +206,59 @@ test("saved DIY scene names are loaded and played explicitly on the selected dev
   assert.deepEqual(requests, [["govee_ultimate", "list_diy_scenes", mainId]]);
   assert.deepEqual(calls, [["govee_ultimate", "play_diy_scene", {
     entity_id: mainId, scene: "GTA VI", confirm: true,
+  }]]);
+});
+
+test("the ring editor applies one color to exactly the selected H60A6 segments", () => {
+  const { pages, calls, on } = load({ segments: true });
+  const [, ring, colorLabel, apply] = render(pages["gv-segments"], mainId);
+  assert.equal(ring.children.length, 12);
+  assert.equal(apply.disabled, true);
+  ring.children[10].click();
+  ring.children[0].click();
+  colorLabel.children[0].value = "#083014";
+  apply.click();
+  on.set(mainId, false);
+  apply.click();
+  assert.deepEqual(calls, [["govee_ultimate", "set_segments", {
+    entity_id: mainId, segments: [1, 11], rgb_color: [8, 48, 20], confirm: true,
+  }]]);
+});
+
+test("effects limit previews to the qualified rate and selected light", () => {
+  const { pages, calls } = load();
+  const [rate, duration, play] = render(pages["gv-effects"], mainId);
+  rate.children[0].value = 12;
+  play.click();
+  assert.deepEqual(calls, []);
+  rate.children[0].value = 4;
+  duration.children[0].value = 6;
+  play.click();
+  assert.deepEqual(calls, [["govee_ultimate", "play_effect", {
+    entity_id: mainId, confirm: true, frames_per_second: 4, arm_delay_ms: 250, duration: 6,
+  }]]);
+});
+
+test("music respects the selected legacy light's advertised controls", async () => {
+  const { pages, calls, requests } = load({ music: {
+    music_modes: [{ id: 7, name: "Rhythm" }],
+    music_controls: { sensitivity: { min: 10, max: 40 }, auto_color: [0], rgb: true },
+  } });
+  const target = "light.second";
+  const [results] = render(pages["gv-music"], target);
+  await Promise.resolve();
+  const [mode, sensitivity, auto, color, play] = results.children;
+  assert.equal(mode.children[0].value, 7);
+  assert.equal(sensitivity.children[0].min, 10);
+  assert.equal(auto.children[0].children.length, 1);
+  sensitivity.children[0].value = 41;
+  play.click();
+  assert.deepEqual(calls, []);
+  sensitivity.children[0].value = 20;
+  color.children[0].value = "#0000ff";
+  play.click();
+  assert.deepEqual(requests, [["govee_ultimate", "cloud_capabilities", target]]);
+  assert.deepEqual(calls, [["govee_ultimate", "play_cloud_music", {
+    entity_id: target, mode: 7, sensitivity: 20, auto_color: false, rgb: 255, confirm: true,
   }]]);
 });

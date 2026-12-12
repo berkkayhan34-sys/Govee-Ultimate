@@ -25,6 +25,7 @@ from .core.platform_api import (
     PlatformError,
     RateLimited,
     checked_music_value,
+    music_controls,
     music_fields,
     music_options,
     snapshots,
@@ -216,12 +217,14 @@ class CloudActions:
             )
         except PlatformError as err:
             raise self._service_error(err) from None
+        fields = music_fields(caps)
         return {
             "snapshots": [entry.name for entry in snapshots(caps)],
             "music_modes": [
                 {"id": mode, "name": name}
-                for mode, name in music_options(music_fields(caps)).items()
+                for mode, name in music_options(fields).items()
             ],
+            "music_controls": music_controls(fields),
         }
 
     async def _play_snapshot(self, call: ServiceCall) -> None:

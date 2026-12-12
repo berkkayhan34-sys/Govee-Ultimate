@@ -275,6 +275,62 @@ def checked_music_value(
     return requested
 
 
+def music_controls(fields: dict[str, dict]) -> dict | None:
+    """Describe music settings representable by the Home Assistant action."""
+    sensitivity = fields.get("sensitivity", {})
+    limits = sensitivity.get("range")
+    if sensitivity.get("dataType") != "INTEGER" or not isinstance(limits, dict):
+        return None
+    minimum, maximum = limits.get("min"), limits.get("max")
+    if type(minimum) is not int or type(maximum) is not int:
+        return None
+    minimum, maximum = max(0, minimum), min(100, maximum)
+    if minimum > maximum:
+        return None
+
+    auto = fields.get("autoColor", {})
+    options = auto.get("options")
+    auto_colors = (
+        sorted(
+            {
+                option["value"]
+                for option in options
+                if isinstance(option, dict)
+                and type(option.get("value")) is int
+                and option["value"] in (0, 1)
+            }
+        )
+        if auto.get("dataType") == "ENUM" and isinstance(options, list)
+        else []
+    )
+    rgb = fields.get("rgb", {})
+    rgb_limits = rgb.get("range")
+    full_rgb = (
+        rgb.get("dataType") == "INTEGER"
+        and isinstance(rgb_limits, dict)
+        and type(rgb_limits.get("min")) is int
+        and type(rgb_limits.get("max")) is int
+        and rgb_limits["min"] <= 0
+        and rgb_limits["max"] >= 0xFFFFFF
+    )
+    supported = {"musicMode", "sensitivity"}
+    if auto_colors:
+        supported.add("autoColor")
+    if full_rgb:
+        supported.add("rgb")
+    if any(
+        field.get("required") is True and name not in supported
+        for name, field in fields.items()
+    ):
+        return None
+
+    return {
+        "sensitivity": {"min": minimum, "max": maximum},
+        "auto_color": auto_colors,
+        "rgb": full_rgb,
+    }
+
+
 def _valid_identity(sku: object, identity: object) -> bool:
     return (
         isinstance(sku, str)

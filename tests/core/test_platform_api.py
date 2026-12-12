@@ -13,12 +13,27 @@ from core.platform_api import (
     PlatformError,
     RateLimited,
     checked_music_value,
+    music_controls,
     music_fields,
     music_options,
     snapshots,
 )
 
 DEVICE = "00:00:00:00:00:00:00:01"
+
+
+def test_music_controls_only_include_representable_settings():
+    fields = {
+        "sensitivity": {"dataType": "INTEGER", "range": {"min": 10, "max": 120}},
+        "autoColor": {"dataType": "ENUM", "options": [{"value": 1}, {"value": 9}]},
+        "rgb": {"dataType": "INTEGER", "range": {"min": 0, "max": 0xFFFFFF}},
+    }
+    assert music_controls(fields) == {
+        "sensitivity": {"min": 10, "max": 100},
+        "auto_color": [1],
+        "rgb": True,
+    }
+    assert music_controls({**fields, "extra": {"required": True}}) is None
 
 
 class PlatformCatalogueTests(unittest.IsolatedAsyncioTestCase):

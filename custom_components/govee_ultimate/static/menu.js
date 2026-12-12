@@ -8,6 +8,9 @@
   const devicePage = "gv-device";
   const scenePage = "gv-scenes";
   const diyPage = "gv-diy";
+  const segmentPage = "gv-segments";
+  const effectPage = "gv-effects";
+  const musicPage = "gv-music";
   const categories = new Map([
     ["Natural", "gv_natural"], ["Festival", "gv_festival"],
     ["Soothing", "gv_soothing"], ["Life", "gv_life"],
@@ -18,6 +21,27 @@
     gv_brightness: "Brightness",
     gv_scenes: "Scenes",
     gv_diy: "DIY scenes",
+    gv_segments: "Ring segments",
+    gv_segment: "Segment",
+    gv_segment_help: "Select ring segments and apply one color. The light must be on in static RGB mode.",
+    gv_color: "Color",
+    gv_apply_color: "Apply color",
+    gv_segment_confirm: "Apply this color to the selected segments?",
+    gv_effects: "Effects",
+    gv_effect_rate: "Frames per second",
+    gv_effect_duration: "Duration (seconds)",
+    gv_preview_custom_confirm: "Preview the moving point on the selected light?",
+    gv_music: "Music",
+    gv_music_mode: "Mode",
+    gv_sensitivity: "Sensitivity",
+    gv_auto_color: "Color mode",
+    gv_auto: "Automatic",
+    gv_manual: "Manual",
+    gv_load_music: "Loading music modes…",
+    gv_no_music: "This light has no supported music controls.",
+    gv_play_music: "Start music mode",
+    gv_music_confirm: "Start this music mode on the selected light?",
+    gv_music_error: "Could not load music modes. Check the light and Govee Platform API settings.",
     gv_natural: "Natural",
     gv_festival: "Festival",
     gv_soothing: "Soothing",
@@ -44,6 +68,27 @@
     gv_brightness: "Parlaklık",
     gv_scenes: "Sahneler",
     gv_diy: "DIY sahneleri",
+    gv_segments: "Halka segmentleri",
+    gv_segment: "Segment",
+    gv_segment_help: "Halkadan segment seçip tek renk uygula. Işık açık ve sabit RGB modunda olmalı.",
+    gv_color: "Renk",
+    gv_apply_color: "Rengi uygula",
+    gv_segment_confirm: "Bu renk seçilen segmentlere uygulansın mı?",
+    gv_effects: "Efektler",
+    gv_effect_rate: "Saniyedeki kare",
+    gv_effect_duration: "Süre (saniye)",
+    gv_preview_custom_confirm: "Hareketli nokta seçili ışıkta önizlensin mi?",
+    gv_music: "Müzik",
+    gv_music_mode: "Mod",
+    gv_sensitivity: "Hassasiyet",
+    gv_auto_color: "Renk modu",
+    gv_auto: "Otomatik",
+    gv_manual: "Elle",
+    gv_load_music: "Müzik modları yükleniyor…",
+    gv_no_music: "Bu ışık için desteklenen müzik kontrolü bulunamadı.",
+    gv_play_music: "Müzik modunu başlat",
+    gv_music_confirm: "Bu müzik modu seçili ışıkta başlatılsın mı?",
+    gv_music_error: "Müzik modları yüklenemedi. Işığı ve Govee Platform API ayarlarını kontrol et.",
     gv_natural: "Doğal",
     gv_festival: "Festival",
     gv_soothing: "Yatıştırıcı",
@@ -73,6 +118,22 @@
     }
     .gv-scene-filters button[aria-pressed="true"] { font-weight: bold; box-shadow: inset 0 -3px currentColor; }
     .gv-scene-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .5rem; }
+    .gv-ring { position: relative; width: min(100%, 19rem); aspect-ratio: 1; margin: .5rem auto 1rem; }
+    .gv-ring button {
+      position: absolute; transform: translate(-50%, -50%);
+      width: min(2.5rem, 15%); aspect-ratio: 1; padding: 0; border-radius: 50%;
+      background: transparent; color: inherit; border: 1px solid currentColor; cursor: pointer;
+    }
+    .gv-ring button[aria-pressed="true"] { border-width: 3px; font-weight: bold; }
+    .gv-control { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-block: .75rem; }
+    .gv-control input, .gv-control select, .gv-submit {
+      min-height: 2.5rem; background: transparent; color: inherit; border: 1px solid currentColor;
+      border-radius: .5rem; padding: .25rem .5rem; font: inherit;
+    }
+    .gv-control input[type="number"] { width: 6rem; }
+    .gv-control select option { color: CanvasText; background: Canvas; }
+    .gv-submit:not(:disabled) { cursor: pointer; }
+    .gv-submit:disabled { opacity: .6; }
   `);
 
   function isH60A6Main(id) {
@@ -81,8 +142,11 @@
   }
 
   function owns(id) {
+    const entry = HC.registry(id);
+    const lanMain = entry?.platform === "govee_lights" && typeof entry.unique_id === "string" &&
+      !/_segment_\d+$/.test(entry.unique_id);
     return id.startsWith("light.") &&
-      (HC.registry(id)?.platform === domain || isH60A6Main(id));
+      (entry?.platform === domain || isH60A6Main(id) || lanMain);
   }
 
   function scenes(id) {
@@ -100,6 +164,71 @@
 
   function hasService(name) {
     return !!HC.hass().services?.[domain]?.[name];
+  }
+
+  function addControl(body, key, control) {
+    const label = document.createElement("label");
+    label.className = "gv-control";
+    label.textContent = HC.t(key);
+    label.appendChild(control);
+    body.appendChild(label);
+  }
+
+  function controlButton(key, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "gv-submit";
+    button.textContent = HC.t(key);
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  function selectInput(body, key, options) {
+    const select = document.createElement("select");
+    for (const [value, name] of options) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = name;
+      select.appendChild(option);
+    }
+    select.value = options[0][0];
+    addControl(body, key, select);
+    return select;
+  }
+
+  function colorInput(body) {
+    const input = document.createElement("input");
+    input.type = "color";
+    input.value = "#ffffff";
+    addControl(body, "gv_color", input);
+    return input;
+  }
+
+  function colorValue(input) {
+    return /^#[\da-f]{6}$/i.test(input.value) ? parseInt(input.value.slice(1), 16) : null;
+  }
+
+  function numberInput(body, key, min, max, value) {
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = min;
+    input.max = max;
+    input.step = 1;
+    input.value = value;
+    input.required = true;
+    addControl(body, key, input);
+    return input;
+  }
+
+  function preview(id, rate, duration, message) {
+    HC.confirm(HC.t(message), () => {
+      if (isH60A6Main(id) && HC.isOn(id) && hasService("play_effect")) {
+        HC.call(domain, "play_effect", {
+          entity_id: id, confirm: true, frames_per_second: rate,
+          arm_delay_ms: 250, duration,
+        });
+      }
+    });
   }
 
   function actionRow(name, options) {
@@ -246,6 +375,22 @@
         tap: () => HC.open(diyPage + ":" + id, true),
       }));
     }
+    if (hasService("cloud_capabilities") && hasService("play_cloud_music")) {
+      body.appendChild(actionRow(HC.t("gv_music"), {
+        tap: () => HC.open(musicPage + ":" + id, true),
+      }));
+    }
+    if (isH60A6Main(id) && HC.isOn(id)) {
+      for (const [service, page, title] of [
+        ["set_segments", segmentPage, "gv_segments"], ["play_effect", effectPage, "gv_effects"],
+      ]) {
+        if (hasService(service)) {
+          body.appendChild(actionRow(HC.t(title), {
+            tap: () => HC.open(page + ":" + id, true),
+          }));
+        }
+      }
+    }
   });
 
   HC.registerPage(scenePage, "gv_scenes", "lights", (body, id) => {
@@ -269,13 +414,123 @@
     }
     if (isH60A6Main(id) && HC.isOn(id) && hasService("play_effect")) {
       body.appendChild(actionRow(HC.t("gv_preview"), {
-        tap: () => HC.confirm(HC.t("gv_preview_confirm"), () =>
-          HC.call(domain, "play_effect", {
-            entity_id: id, confirm: true, frames_per_second: 5,
-            arm_delay_ms: 250, duration: 3,
-          })),
+        tap: () => preview(id, 5, 3, "gv_preview_confirm"),
       }));
     }
+  });
+
+  HC.registerPage(segmentPage, "gv_segments", "lights", (body, id) => {
+    const available = () => typeof id === "string" && isH60A6Main(id) &&
+      HC.isOn(id) && hasService("set_segments");
+    if (!available()) {
+      addText(body, HC.t("gv_unavailable"));
+      return;
+    }
+    addText(body, HC.t("gv_segment_help"));
+    const ring = document.createElement("div");
+    ring.className = "gv-ring";
+    ring.setAttribute("role", "group");
+    ring.setAttribute("aria-label", HC.t("gv_segments"));
+    const selected = new Set();
+    let color;
+    const apply = controlButton("gv_apply_color", () => {
+      const value = colorValue(color);
+      if (!available() || !selected.size || value === null) return;
+      const segments = [...selected].sort((a, b) => a - b);
+      const rgb = [value >> 16, (value >> 8) & 255, value & 255];
+      HC.confirm(HC.t("gv_segment_confirm"), () => {
+        if (available()) HC.call(domain, "set_segments", {
+          entity_id: id, segments, rgb_color: rgb, confirm: true,
+        });
+      });
+    });
+    apply.disabled = true;
+    for (let index = 1; index <= 12; index += 1) {
+      const piece = controlButton(String(index), () => {
+        if (selected.has(index)) selected.delete(index);
+        else selected.add(index);
+        piece.setAttribute("aria-pressed", String(selected.has(index)));
+        apply.disabled = selected.size === 0;
+      });
+      const angle = (index - 1) * Math.PI / 6 - Math.PI / 2;
+      piece.style.left = (50 + 40 * Math.cos(angle)) + "%";
+      piece.style.top = (50 + 40 * Math.sin(angle)) + "%";
+      piece.setAttribute("aria-label", HC.t("gv_segment") + " " + index);
+      piece.setAttribute("aria-pressed", "false");
+      ring.appendChild(piece);
+    }
+    body.appendChild(ring);
+    color = colorInput(body);
+    body.appendChild(apply);
+  });
+
+  HC.registerPage(effectPage, "gv_effects", "lights", (body, id) => {
+    if (typeof id !== "string" || !isH60A6Main(id) || !HC.isOn(id) || !hasService("play_effect")) {
+      addText(body, HC.t("gv_unavailable"));
+      return;
+    }
+    const rate = numberInput(body, "gv_effect_rate", 1, 5, 5);
+    const duration = numberInput(body, "gv_effect_duration", 1, 15, 3);
+    body.appendChild(controlButton("gv_preview", () => {
+      if (rate.reportValidity() && duration.reportValidity()) {
+        preview(id, Number(rate.value), Number(duration.value), "gv_preview_custom_confirm");
+      }
+    }));
+  });
+
+  function renderMusicControls(body, id, response) {
+    const controls = response?.music_controls;
+    const minimum = controls?.sensitivity?.min;
+    const maximum = controls?.sensitivity?.max;
+    const modes = Array.isArray(response?.music_modes) ? response.music_modes.filter((mode) =>
+      Number.isInteger(mode?.id) && mode.id >= 0 && mode.id <= 255 && typeof mode.name === "string"
+    ) : [];
+    if (!modes.length || !Number.isInteger(minimum) || !Number.isInteger(maximum) ||
+        minimum < 0 || maximum > 100 || minimum > maximum) {
+      addText(body, HC.t("gv_no_music"));
+      return;
+    }
+    const mode = selectInput(body, "gv_music_mode", modes.map(({ id, name }) => [id, name]));
+    const sensitivity = numberInput(body, "gv_sensitivity", minimum, maximum, Math.round((minimum + maximum) / 2));
+    const colors = Array.isArray(controls.auto_color)
+      ? controls.auto_color.filter((value) => value === 0 || value === 1) : [];
+    const auto = colors.length ? selectInput(body, "gv_auto_color", colors.map((value) =>
+      [value, HC.t(value ? "gv_auto" : "gv_manual")]
+    )) : null;
+    const color = controls.rgb === true ? colorInput(body) : null;
+    body.appendChild(controlButton("gv_play_music", () => {
+      const selected = Number(mode.value);
+      if (!modes.some((item) => item.id === selected) || !sensitivity.reportValidity()) return;
+      const data = { entity_id: id, mode: selected, sensitivity: Number(sensitivity.value), confirm: true };
+      if (auto) data.auto_color = Number(auto.value) === 1;
+      if (color) {
+        data.rgb = colorValue(color);
+        if (data.rgb === null) return;
+      }
+      HC.confirm(HC.t("gv_music_confirm"), () => {
+        if (owns(id) && hasService("play_cloud_music")) HC.call(domain, "play_cloud_music", data);
+      });
+    }));
+  }
+
+  HC.registerPage(musicPage, "gv_music", "lights", (body, id) => {
+    if (typeof id !== "string" || !owns(id) || !hasService("cloud_capabilities") || !hasService("play_cloud_music")) {
+      addText(body, HC.t("gv_unavailable"));
+      return;
+    }
+    const results = document.createElement("div");
+    results.setAttribute("aria-live", "polite");
+    addText(results, HC.t("gv_load_music"));
+    body.appendChild(results);
+    HC.serviceResponse(domain, "cloud_capabilities", { entity_id: id }).then((response) => {
+      if (!results.isConnected) return;
+      results.replaceChildren();
+      renderMusicControls(results, id, response);
+    }).catch(() => {
+      if (!results.isConnected) return;
+      results.replaceChildren();
+      addText(results, HC.t("gv_music_error"));
+    });
   });
 
   HC.registerPage(diyPage, "gv_diy", "lights", (body, id) => {
