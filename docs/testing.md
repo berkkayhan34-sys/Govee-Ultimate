@@ -42,6 +42,9 @@ a status query at its saved LAN endpoint. The Phase 1 candidate bound UDP
 4002 and the existing H60A6 integration reported dropping into send-only
 mode. The Phase 0 package was restored to keep the existing installation
 working. The full model, colour, brightness and 24-hour checks remain open.
+An independent follow-up sent three status queries from an ephemeral port.
+All three fixtures answered on UDP 4002 and none answered on the sending
+port, so choosing a different client port does not resolve this conflict.
 
 ## Device tests for later phases
 
