@@ -12,12 +12,16 @@ without taking over the existing LAN listener.
 For an H60A6 with H60A6 Local and Bluetooth configured, open the scene
 page from **Home Control → Settings → Govee Ultimate**. The moving-point
 preview requires a powered-on light and an observable static RGB ring.
+`govee_ultimate.play_local_scene` loads a scene from the H60A6 Local
+catalogue and checks the device's Bluetooth response.
+`govee_ultimate.set_segments` applies one color to selected ring
+segments in static RGB mode and checks the reported segment colors.
 
 For account DIY scenes, use **Settings → Devices & services → Govee
 Ultimate → Configure** to enter a Govee Platform API key. The optional
 `govee_ultimate.list_diy_scenes` action lists the target's scene names.
-`govee_ultimate.play_diy_scene` uses an exact name and explicit confirmation. The `cloud_capabilities`
-action lists available snapshots and music modes. Use
+`govee_ultimate.play_diy_scene` uses an exact name and explicit confirmation.
+The `govee_ultimate.cloud_capabilities` action lists snapshots and music modes. Use
 `play_cloud_snapshot` or `play_cloud_music` to start an advertised feature.
 
 See the [roadmap](docs/roadmap.md) for implementation and hardware acceptance.

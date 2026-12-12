@@ -179,4 +179,37 @@ The repair kept the existing entity registrations and provider code.
 The previous H60A6 options were retained under
 `/backup/govee-single-lan-owner/original_options.json` on the test host.
 The temporary probe was removed and Home Assistant served HTTP 200.
-GTA VI DIY activation remains deferred until a Govee API key is present.
+
+## Account scenes, music and native Bluetooth upload
+
+On 2026-12-12, an account configured in Home Assistant advertised one
+exact GTA VI DIY scene on the H60A6. The Home Assistant action received
+a correlated success response from Govee. An independent cloud check
+confirmed that the light went from off to on and back to off on cleanup.
+The status API did not report the active DIY scene ID, and no optical
+observation was made.
+
+The H612F advertised three music modes. Home Assistant's
+`play_cloud_music` action was acknowledged by Govee. A fresh LAN reply
+confirmed restoration of the original power state. Audio response was
+not observed. No account device advertised a saved snapshot, so
+`play_cloud_snapshot` has automated coverage and awaits a live fixture
+with a saved snapshot.
+
+On candidate `cf1e7ef`, `play_local_scene` sent the extended A4 Ocean
+upload over the existing H60A6 Local Bluetooth session. The device
+returned the matching native scene code. After an intentionally
+incomplete A4 upload, a plain RGB command cleared the scene and returned
+the expected RGB status. A subsequent BLE query failed during the
+combined test, so segment and frame-rate checks were isolated. The
+original power was restored.
+
+The isolated follow-up independently confirmed the RGB values of ring
+segments 1, 6 and 11. The six-second preview requested 12 fps, sent
+31 complete frames (about 5.2 fps), and returned seven distinct moving
+point positions in independent BLE replies. The ring and original
+power were confirmed after playback. This test ran with concurrent
+status reads, so it does not establish the maximum write rate without
+polling. The qualified preset stays at 5 fps. The follow-up took about
+12 seconds. The temporary integration and startup package were removed.
+The Home Assistant configuration check passed and Core served HTTP 200.
