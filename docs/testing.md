@@ -92,3 +92,33 @@ test has no visual measurement, so it does not establish movement,
 physical zone order, maximum frame rate, or restored appearance on the
 fixture. The launch-only test automation was removed from configuration.
 Home Assistant responded with HTTP 200 after the test.
+
+## Live Ocean and frame readback
+
+On 2026-12-12, Home Assistant 2026.12.2 ran candidate `68344f0`.
+The H60A6 Local catalogue supplied Ocean and the provider uploaded it
+over Bluetooth. A separate device status query returned the same native
+scene code. Home Assistant also reported Ocean.
+
+The 12-second LAN moving-point preview submitted 58 frames. Three BLE
+status replies were collected while the preview was active. None showed
+the requested moving point on the reported ring segments. This does
+not establish whether the firmware exposes rendered LAN overlay colors
+in its BLE status. There was no optical observation, so physical
+playback and maximum frame rate remain unverified. The original main
+power state was reported after restoration. The live sequence took
+about 15 seconds and its temporary startup probe was removed.
+
+GTA VI was absent from the H60A6 scene list and no Platform API account
+was configured in Home Assistant. A similarly named local room script
+sets fixed colors on multiple fixtures; it was not activated as a DIY
+scene.
+
+## Home Control start
+
+Home Control 0.49.1 loaded the v1 provider and registered the expected
+menu path. An HTTP download of the menu matched the deployed file hash.
+Run `node --test tests/frontend/home_control.test.cjs` for the admin/version
+gate, keyboard access, device targeting and preview constraints.
+The detailed screens, app-reference visual comparison and slider
+scenario 10 remain open.
