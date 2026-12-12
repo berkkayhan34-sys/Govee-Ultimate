@@ -123,7 +123,12 @@ test("main page lists the H60A6 fixture once and supports keyboard navigation", 
   assert.deepEqual(rows.map(({ name }) => name), ["Ceiling", "Second"]);
   assert.equal(rows[0].name, "Ceiling");
   assert.equal(rows[0].role, "button");
-  rows[0].keydown({ target: rows[0], key: "Enter", preventDefault() {} });
+  let stopped = 0;
+  const activation = { target: rows[0], key: "Enter", preventDefault() {},
+    stopPropagation() { stopped += 1; } };
+  rows[0].keydown(activation);
+  rows[0].keydown({ ...activation, repeat: true });
+  assert.equal(stopped, 2);
   assert.deepEqual(opened, ["gv-device:" + mainId]);
 });
 

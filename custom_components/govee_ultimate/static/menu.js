@@ -256,9 +256,11 @@
     row.tabIndex = 0;
     row.setAttribute("role", "button");
     row.addEventListener("keydown", (event) => {
-      if (event.target === row && !event.repeat && (event.key === "Enter" || event.key === " ")) {
+      if (event.target === row && (event.key === "Enter" || event.key === " ")) {
         event.preventDefault();
-        options.tap();
+        // Home Control also synthesizes a click for button-role rows.
+        event.stopPropagation();
+        if (!event.repeat) options.tap();
       }
     });
     return row;

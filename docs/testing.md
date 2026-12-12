@@ -170,6 +170,14 @@ function. The menu reads the documented Home Assistant entity registry
 facade instead. During the deployment check, Cloudflare returned an
 older script for the versioned menu request. The declaration now uses
 a separate v1 URL and its response explicitly disallows caching.
+The live v1 URL returned `Cache-Control: no-store` and Cloudflare
+reported `BYPASS`. The versioned public response matched the installed
+file hash. The live dashboard showed four Govee fixtures, the four
+scene categories with Ocean in Natural, and GTA VI from the configured
+account. Pressing Enter on the H60A6 row opened exactly one device page.
+The post-restart Bluetooth read still did not see the H60A6, so the
+follow-up performed no writes to it. The temporary probe was removed
+and Home Assistant's configuration check passed.
 
 ## Bluetooth fallback and LAN fixture retest
 
