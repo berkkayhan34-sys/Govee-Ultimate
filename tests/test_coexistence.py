@@ -60,7 +60,7 @@ async def test_light_action_requires_confirmation_and_resolves_provider(
         },
     )
     entry.add_to_hass(hass)
-    entry._async_set_state(hass, ConfigEntryState.LOADED)
+    entry._async_set_state(hass, ConfigEntryState.LOADED, None)
     entity = er.async_get(hass).async_get_or_create(
         "light", H60A6_PROVIDER, f"{entry.entry_id}_main", config_entry=entry
     )
