@@ -31,27 +31,19 @@ bound processing and catch malformed or unsolicited replies. The Govee
 LAN protocol is unauthenticated; a hostile host on the same network can
 still impersonate a fixture. Avoid exposing port 4002 to untrusted networks.
 
-## Phase 2–4 offline components
+## Bluetooth and cloud boundaries
 
-The Bluetooth and frame encoders accept bounded commands and reject
-out-of-range input. Their output has no live dispatch path. Bluetooth
-session identity and encryption must be established before enabling
-writes. LAN stream support, ownership and recovery must be verified
-before binding the frame encoder to a light.
+The Bluetooth encoder accepts only bounded ring colors and masks. The
+H60A6 Local provider owns the Bluetooth connection. Preview requires a
+complete static RGB baseline and confirms restored colors and brightness
+by device readback. It never sends a power command. External state
+changes stop rendering and may supersede the original ring snapshot.
 
-The Platform catalogue adapter accepts only two fixed HTTPS routes.
-It sends the key in a single request header, disables redirects,
-bounds response size and request duration, and suppresses upstream
-exception text. The catalogue checks request correlation for DIY
-responses and rejects concurrent calls without queuing or retrying.
-A future config-entry owner must create one catalogue per account and
-keep the key out of diagnostics, failure details and the UI.
-
-Coexistence actions require a Home Assistant administrator and explicit
-confirmation. They resolve a loaded H60A6 provider entry from the main
-entity registry, never accept a destination or raw frame through the
-action, and reject off-state previews and zone color requests. The preview has bounded pacing and
-duration and sends a disarm on exit. It does not issue a power command.
+The Platform client supports only the official HTTPS discovery, DIY list
+and device control routes. It sends the key in a request header, disables
+redirects, bounds response size and duration, and suppresses upstream
+exception text. Administrator authorization applies to the actions.
+DIY activation and Bluetooth writes require explicit confirmation.
 
 The optional Platform API key stays in the Home Assistant config entry
 options and is never prefilled in the options form. Activation resolves

@@ -5,10 +5,18 @@ An unofficial Home Assistant integration for local-first control of Govee lighti
 
 ## Current development scope
 
-The integration uses a single hub entry. Phase 1 adds LAN discovery, power,
-brightness, RGB and white control, confirmed device state and diagnostics.
-Enable LAN Control in the Govee Home settings for each fixture. A hub whose
-UDP port 4002 is already in use reports a setup error.
+The integration uses a single hub entry. Enable LAN Control in Govee Home
+for each fixture. When UDP 4002 is occupied, Ultimate starts its actions
+without taking over the existing LAN listener.
+
+For an H60A6 with H60A6 Local and Bluetooth configured, open the scene
+page from **Home Control → Settings → Govee Ultimate**. The moving-point
+preview requires a powered-on light and an observable static RGB ring.
+
+For account DIY scenes, use **Settings → Devices & services → Govee
+Ultimate → Configure** to enter a Govee Platform API key. The optional
+`govee_ultimate.list_diy_scenes` action lists the target's scene names.
+`govee_ultimate.play_diy_scene` uses an exact name and explicit confirmation.
 
 See the [roadmap](docs/roadmap.md) for implementation and hardware acceptance.
 

@@ -28,16 +28,11 @@ Device identity is independent of transport. The newest explicit command
 wins over stale observations. Retry of an idempotent command is bounded, and
 a superseded power command cannot be replayed.
 
-The H60A6 BLE encoders and the LAN frame renderer, encoder and player currently
-run only in isolated tests. They have no connection to the light entity
-lifecycle. The Platform API catalogue is read-only and has a bounded
-HTTPS adapter. The config entry does not instantiate it yet.
-
-The player requires a caller that owns the light session, provides
-measured timing and serializes frame playback with other light commands.
-That caller also owns the snapshot and checks whether restoration is
-still appropriate. The player attempts to disarm and invokes
-that restoration policy on exit.
+The Razer LAN encoder and legacy A3 scene encoder remain isolated
+building blocks. The live H60A6 preview uses the configured provider's
+Bluetooth status and write operations. The optional Platform API client
+uses bounded HTTPS and a shared account pace for catalogue reads and
+explicitly confirmed DIY activations.
 
 ## Coexistence with existing Govee integrations
 
@@ -47,8 +42,8 @@ LAN discovery or polling. The current listener keeps device state. A
 reload can retry the native LAN bind after the other owner is removed.
 
 H60A6 actions resolve the main light through the entity registry. The
-Bluetooth action calls Home Assistant light.turn_on on the provider zone and
-requires its Bluetooth configuration. The Bluetooth preview uses the configured H60A6 Local connection
+Bluetooth action calls Home Assistant `light.turn_on` on the provider zone and
+requires its Bluetooth configuration. The preview uses that connection
 for writes and readback. It accepts only a powered-on static RGB ring,
 stops on a main-light state change and verifies the restored segment
 values when the light was not changed externally. It does not send power
