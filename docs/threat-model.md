@@ -50,5 +50,5 @@ keep the key out of diagnostics, failure details and the UI.
 Coexistence actions require a Home Assistant administrator and explicit
 confirmation. They resolve a loaded H60A6 provider entry from the main
 entity registry, never accept a destination or raw frame through the
-action, and reject off-state previews. The preview has bounded pacing and
+action, and reject off-state previews and zone color requests. The preview has bounded pacing and
 duration and sends a disarm on exit. It does not issue a power command.

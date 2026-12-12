@@ -79,3 +79,16 @@ through `govee_ultimate.set_segment_color`. Restore the original fixture
 state. Run `govee_ultimate.play_effect` only while the fixture is on, with
 a short duration. Its response counts transmitted frames. Actual motion,
 frame rate, and restored appearance require independent observation.
+
+2026-12-12, Home Assistant 2026.12.2, live candidate `50d0928`:
+Ultimate reported UDP 4002 occupied and loaded without its own LAN
+listener. The configured H60A6 Local provider routed the ring and
+center actions through Bluetooth. Both zone entities reported the
+requested RGB values. These are provider-side state results, not
+optical or Bluetooth notification measurements. The three-second LAN
+preview submitted 14 datagrams containing color frames at the requested
+5 fps, and the original reported main power state was restored. The
+test has no visual measurement, so it does not establish movement,
+physical zone order, maximum frame rate, or restored appearance on the
+fixture. The launch-only test automation was removed from configuration.
+Home Assistant responded with HTTP 200 after the test.
