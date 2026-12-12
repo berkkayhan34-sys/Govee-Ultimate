@@ -199,6 +199,12 @@ factory option advertised for the powered-on H60A6. The status response
 confirmed that power remained on. It returned an empty native scene value
 and no animation cadence, so the visual result was not verified.
 
+The favorite star and filter use Home Control's browser storage. In an
+isolated browser fixture, keyboard selection saved Rainbow, a full
+reload retained it, and removal showed the empty state. The frontend
+test verifies that another light with the same scene remains independent
+and that changing favorites sends no light service calls.
+
 ## Bluetooth fallback and LAN fixture retest
 
 On 2026-12-12, Home Assistant 2026.12.2 ran Govee Ultimate 0.2.2.

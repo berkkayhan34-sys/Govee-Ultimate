@@ -12,6 +12,7 @@
   const segmentPage = "gv-segments";
   const effectPage = "gv-effects";
   const musicPage = "gv-music";
+  const favoriteCategory = Symbol("favorites");
   const categories = new Map([
     ["Natural", "gv_natural"], ["Festival", "gv_festival"],
     ["Soothing", "gv_soothing"], ["Life", "gv_life"],
@@ -22,6 +23,11 @@
     gv_brightness: "Brightness",
     gv_scenes: "Scenes",
     gv_scene_detail: "Scene details",
+    gv_favorites: "Favorites",
+    gv_all_scenes: "All scenes",
+    gv_no_favorites: "No favorite scenes on this light.",
+    gv_favorite_scene: "Favorite this scene",
+    gv_favorite_save_failed: "Could not save this favorite in your browser.",
     gv_play_native: "Play scene",
     gv_factory_scene: "Play the original Govee preset",
     gv_factory_confirm: "Apply Govee’s original preset to this light?",
@@ -88,6 +94,11 @@
     gv_brightness: "Parlaklık",
     gv_scenes: "Sahneler",
     gv_scene_detail: "Sahne ayrıntıları",
+    gv_favorites: "Favoriler",
+    gv_all_scenes: "Tüm sahneler",
+    gv_no_favorites: "Bu ışığa henüz favori sahne eklenmedi.",
+    gv_favorite_scene: "Bu sahneyi favori olarak işaretle",
+    gv_favorite_save_failed: "Favori bu tarayıcıya kaydedilemedi.",
     gv_play_native: "Sahneyi oynat",
     gv_factory_scene: "Govee’nin orijinal sahnesini oynat",
     gv_factory_confirm: "Govee’nin orijinal sahnesi bu ışığa uygulansın mı?",
@@ -159,6 +170,8 @@
     .gv-scene-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .5rem; }
     .gv-scene-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem; }
     .gv-scene-item > button { min-width: 2.75rem; }
+    .gv-scene-heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+    .gv-scene-heading > button { width: 2.75rem; min-height: 2.75rem; }
     .gv-ring { position: relative; width: min(100%, 19rem); aspect-ratio: 1; margin: .5rem auto 1rem; }
     .gv-ring button {
       position: absolute; transform: translate(-50%, -50%);
@@ -362,6 +375,41 @@
     return fallback;
   }
 
+  function favoriteKey(id) {
+    return "gv-scene-favorites-v1:" + id;
+  }
+
+  function favoritesAvailable() {
+    return typeof HC.ui?.deviceGet === "function" && typeof HC.ui?.deviceSet === "function";
+  }
+
+  function favorites(id) {
+    const stored = HC.ui.deviceGet(favoriteKey(id), []);
+    const allowed = new Set(scenes(id));
+    return new Set(Array.isArray(stored) ? stored.filter((effect) => allowed.has(effect)) : []);
+  }
+
+  function favoriteButton(id, effect) {
+    const key = favoriteKey(id);
+    function paint(selected) {
+      button.textContent = selected ? "★" : "☆";
+      button.setAttribute("aria-pressed", String(selected));
+    }
+    const button = controlButton("gv_favorite_scene", () => {
+      if (!owns(id) || !scenes(id).includes(effect)) return;
+      const next = favorites(id);
+      if (next.has(effect)) next.delete(effect);
+      else next.add(effect);
+      HC.ui.deviceSet(key, [...next]);
+      const saved = favorites(id).has(effect);
+      paint(saved);
+      if (saved !== next.has(effect)) HC.toast(HC.t("gv_favorite_save_failed"));
+    });
+    button.setAttribute("aria-label", HC.t("gv_favorite_scene"));
+    paint(favorites(id).has(effect));
+    return button;
+  }
+
   function sceneRow(id, effect, name) {
     const item = document.createElement("div");
     item.className = "gv-scene-item";
@@ -376,9 +424,8 @@
     return item;
   }
 
-  function renderCategories(body, id, effects, entries) {
-    if (!Array.isArray(entries) || entries.length === 0) return;
-    const metadata = new Map(entries.filter((item) =>
+  function renderCategories(body, id, effects, entries = []) {
+    const metadata = new Map((Array.isArray(entries) ? entries : []).filter((item) =>
       typeof item?.effect === "string" && typeof item.name === "string" &&
       typeof item.category === "string" && item.category.length > 0
     ).map((item) => [item.effect, item]));
@@ -391,6 +438,8 @@
       groups.get(category).push([effect, name]);
     }
     const keys = [...new Set([...categories.keys(), ...groups.keys()])].filter((key) => groups.has(key));
+    const canFavorite = favoritesAvailable();
+    if (canFavorite) keys.push(favoriteCategory);
     const filters = document.createElement("div");
     filters.className = "gv-scene-filters";
     filters.setAttribute("role", "group");
@@ -399,20 +448,29 @@
     grid.className = "gv-scene-grid";
     const buttons = new Map();
     function select(key) {
+      body.dataset.gvFavoritesSelected = String(key === favoriteCategory);
       for (const [category, button] of buttons) {
         button.setAttribute("aria-pressed", String(category === key));
       }
-      grid.replaceChildren(...groups.get(key).map(([effect, name]) => sceneRow(id, effect, name)));
+      let rows = groups.get(key);
+      if (key === favoriteCategory) {
+        const starred = favorites(id);
+        rows = [...groups.values()].flat().filter(([effect]) => starred.has(effect));
+      }
+      grid.replaceChildren(...rows.map(([effect, name]) => sceneRow(id, effect, name)));
+      if (!rows.length) addText(grid, HC.t("gv_no_favorites"));
     }
     for (const key of keys) {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = categories.has(key) ? HC.t(categories.get(key)) : key || HC.t("gv_other");
+      if (key === favoriteCategory) button.textContent = HC.t("gv_favorites");
+      else if (categories.has(key)) button.textContent = HC.t(categories.get(key));
+      else button.textContent = key || HC.t(metadata.size ? "gv_other" : "gv_all_scenes");
       button.addEventListener("click", () => select(key));
       buttons.set(key, button);
       filters.appendChild(button);
     }
-    select(keys[0]);
+    select(canFavorite && body.dataset.gvFavoritesSelected === "true" ? favoriteCategory : keys[0]);
     body.replaceChildren(filters, grid);
   }
 
@@ -471,10 +529,13 @@
       return;
     }
     const availableScenes = scenes(id);
-    if (!availableScenes.length) addText(body, HC.t("gv_empty_scenes"));
-    if (availableScenes.length && isH60A6Main(id) && hasService("list_local_scenes")) {
+    if (!availableScenes.length) {
+      addText(body, HC.t("gv_empty_scenes"));
+      return;
+    }
+    if (isH60A6Main(id) && hasService("list_local_scenes")) {
       const library = document.createElement("div");
-      for (const effect of availableScenes) library.appendChild(sceneRow(id, effect, sceneLabel(effect, effect)));
+      renderCategories(library, id, availableScenes);
       body.appendChild(library);
       HC.serviceResponse(domain, "list_local_scenes", { entity_id: id }).then((result) => {
         if (library.isConnected) renderCategories(library, id, availableScenes, result?.scenes);
@@ -482,7 +543,7 @@
         if (library.isConnected) addText(library, HC.t("gv_categories_unavailable"));
       });
     } else {
-      for (const effect of availableScenes) body.appendChild(sceneRow(id, effect, sceneLabel(effect, effect)));
+      renderCategories(body, id, availableScenes);
     }
   });
 
@@ -505,7 +566,11 @@
       return;
     }
     const name = effect.slice(7);
-    addText(body, sceneLabel(effect, name));
+    const heading = document.createElement("div");
+    heading.className = "gv-scene-heading";
+    addText(heading, sceneLabel(effect, name));
+    if (favoritesAvailable()) heading.appendChild(favoriteButton(id, effect));
+    body.appendChild(heading);
     body.appendChild(actionRow(HC.t("gv_play_native"), {
       tap: () => playNativeScene(id, effect),
     }));

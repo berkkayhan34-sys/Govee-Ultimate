@@ -22,7 +22,7 @@ const registry = {
 
 function element() {
   return {
-    children: [], isConnected: true,
+    children: [], isConnected: true, dataset: {},
     style: { setProperty(key, value) { this[key] = value; }, removeProperty(key) { delete this[key]; } },
     classList: { add() {} },
     appendChild(item) { this.children.push(item); },
@@ -40,7 +40,9 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
   const calls = [];
   const opened = [];
   const secondId = "light.second";
-  const fixtureStates = { ...states, [secondId]: { friendly_name: "Second", brightness: 180 } };
+  const fixtureStates = {
+    ...states, [secondId]: { friendly_name: "Second", brightness: 180, effect_list: ["Scene: Ocean"] },
+  };
   const services = { play_effect: {} };
   if (factory) services.play_factory_scene = {};
   const requests = [];
@@ -117,9 +119,9 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
 }
 
 function render(page, id) {
-  const children = [];
-  page({ appendChild: (item) => children.push(item) }, id);
-  return children;
+  const body = element();
+  page(body, id);
+  return body.children;
 }
 
 test("registers only for v1 administrators", () => {
@@ -175,7 +177,8 @@ test("the brightness slider cannot wake a light that goes off after opening", ()
 
 test("native scene menus keep the software preview out of the scene path", () => {
   const { pages, calls, opened } = load({ factory: true });
-  const [item] = render(pages["gv-scenes"], mainId);
+  const [, grid] = render(pages["gv-scenes"], mainId);
+  const [item] = grid.children;
   assert.equal(item.children[0].name, "gv_ocean");
   item.children[0].options.tap();
   item.children[1].click();
@@ -194,7 +197,7 @@ test("native scene menus keep the software preview out of the scene path", () =>
 
 test("off and foreign lights cannot receive the preview", () => {
   const { pages, calls } = load({ isOn: false });
-  assert.equal(render(pages["gv-scenes"], mainId).length, 1);
+  assert.equal(render(pages["gv-effects"], mainId)[0].textContent, "gv_unavailable");
   assert.equal(render(pages["gv-scenes"], "light.other")[0].textContent, "gv_empty");
   assert.deepEqual(calls, []);
 });
@@ -208,7 +211,7 @@ test("category filters use advertised scene keys and leave unknown scenes reacha
   const [library] = render(pages["gv-scenes"], mainId);
   await Promise.resolve();
   const [filters, grid] = library.children;
-  assert.deepEqual(filters.children.map((button) => button.textContent), ["gv_natural", "gv_festival", "gv_other"]);
+  assert.deepEqual(filters.children.map((button) => button.textContent), ["gv_natural", "gv_festival", "gv_other", "gv_favorites"]);
   assert.equal(grid.children[0].children[0].name, "gv_ocean");
   const [natural, festival, other] = filters.children;
   assert.equal(natural["aria-pressed"], "true");
@@ -220,6 +223,43 @@ test("category filters use advertised scene keys and leave unknown scenes reacha
   assert.equal(grid.children[0].children[0].name, "Fallback");
   assert.deepEqual(requests, [["govee_ultimate", "list_local_scenes", mainId]]);
   assert.deepEqual(calls, [["light", "turn_on", { entity_id: mainId, effect: "Scene: Halloween" }]]);
+});
+
+test("favorites persist by selected fixture and never call a light service", () => {
+  const { pages, calls } = load();
+  const path = "~Scene%3A%20Ocean";
+  const [heading] = render(pages["gv-scene-detail"], mainId + path);
+  const star = heading.children[1];
+  assert.equal(star["aria-pressed"], "false");
+  star.click();
+  assert.equal(star["aria-pressed"], "true");
+  assert.equal(render(pages["gv-scene-detail"], mainId + path)[0].children[1]["aria-pressed"], "true");
+
+  const [filters, grid] = render(pages["gv-scenes"], mainId);
+  filters.children.find((tab) => tab.textContent === "gv_favorites").click();
+  assert.deepEqual(grid.children.map((row) => row.children[0].name), ["gv_ocean"]);
+  const [otherFilters, otherGrid] = render(pages["gv-scenes"], "light.second");
+  otherFilters.children.find((tab) => tab.textContent === "gv_favorites").click();
+  assert.equal(otherGrid.children[0].textContent, "gv_no_favorites");
+
+  star.click();
+  assert.equal(star["aria-pressed"], "false");
+  filters.children.find((tab) => tab.textContent === "gv_favorites").click();
+  assert.equal(grid.children[0].textContent, "gv_no_favorites");
+  assert.deepEqual(calls, []);
+});
+
+test("an arriving scene catalogue keeps the chosen favorites filter", async () => {
+  const { pages } = load({
+    catalogue: [{ effect: "Scene: Ocean", name: "Ocean", category: "Natural" }],
+  });
+  const [library] = render(pages["gv-scenes"], mainId);
+  library.children[0].children.find((tab) => tab.textContent === "gv_favorites").click();
+  await Promise.resolve();
+  const [filters, grid] = library.children;
+  const selected = filters.children.filter((tab) => tab["aria-pressed"] === "true");
+  assert.deepEqual(selected.map((tab) => tab.textContent), ["gv_favorites"]);
+  assert.equal(grid.children[0].textContent, "gv_no_favorites");
 });
 
 test("saved DIY scene names are loaded and played explicitly on the selected device", async () => {

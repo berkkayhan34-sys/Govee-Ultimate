@@ -112,6 +112,16 @@ integration supplies no frame rate, RGB overrides or tempo values.
 The optional Home Control action uses the same account pacing and
 requires explicit confirmation. See [Govee's dynamic scene reference](https://developer.govee.com/reference/get-light-scene).
 
+An inspection of the unauthenticated H60A6 app catalogue using the
+request described by the [H60A6 Local fetch utility](https://github.com/steku/govee-h60a6-local/blob/main/tools/fetch_h60a6_scenes.py)
+returned 86 scene entries. Nine report `speedInfo.supSpeed: true`.
+Rainbow returns a JSON speed table with `defSpeedIndex` and `speeds`.
+Ocean reports speed unsupported in that catalogue and returns an empty
+configuration. This does not establish how the H60A6 applies the tables
+or where the app gets Rainbow's palettes. There is no runtime dependency
+on that endpoint. Original factory playback submits the advertised
+preset IDs without edits.
+
 For H60A6 multi-layer A4 scenes, the first frame starts with
 `A4 00 00 01`, a little-endian 16-bit total packet count, and at most
 237 bytes of scene data. Continuation frames contain `A4`, a
