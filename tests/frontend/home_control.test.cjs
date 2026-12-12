@@ -62,9 +62,9 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
   const on = new Map([[mainId, isOn]]);
   const HC = {
     version, isAdmin,
-    hass: () => ({ states: fixtureStates, services: { govee_ultimate: services } }),
+    hass: () => ({ states: fixtureStates, entities: fixtureRegistry, services: { govee_ultimate: services } }),
     attrs: (id) => fixtureStates[id],
-    registry: (id) => fixtureRegistry[id],
+    registry() { throw new Error("Home Control 0.49.1 binds this to an unrelated function"); },
     state: (id) => (on.get(id) ?? true) ? "on" : "off",
     isOn: (id) => on.get(id) ?? true,
     t: (key) => key,

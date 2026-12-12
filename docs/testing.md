@@ -156,6 +156,21 @@ RGB values are rejected before the player runs. The concentric center
 layout, optical segment order and controls beyond the verified ring
 command are still pending.
 
+On the live Home Assistant installation, the Phase 5 candidate read 86
+H60A6 scenes, found Ocean in Natural, and obtained three H612F music modes.
+The migration preview returned registry rows without changing any entries.
+A native Home Assistant action moved the H612F to 25% brightness and
+restored its original brightness and off state in 13 seconds. The H60A6
+stayed off and its existing provider reported that Home Assistant Bluetooth
+could not see the fixture during the H60A6 attempt. The full live
+Home Control slider scenario remains open.
+
+Home Control 0.49.1 maps its registry helper to a redraw registration
+function. The menu reads the documented Home Assistant entity registry
+facade instead. During the deployment check, Cloudflare returned an
+older script for the versioned menu request. The declaration now uses
+a separate v1 URL and its response explicitly disallows caching.
+
 ## Bluetooth fallback and LAN fixture retest
 
 On 2026-12-12, Home Assistant 2026.12.2 ran Govee Ultimate 0.2.2.

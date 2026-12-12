@@ -58,6 +58,10 @@ scenes they report, and to offer an explicitly confirmed short preview
 on an already-on H60A6. The preview action is intentionally absent from
 the declaration's color-effect actions because it has a different input
 contract. The two integrations do not import one another.
+The script reads entity metadata from the v1 Home Assistant facade.
+The public menu file is identical for all callers. The bootstrap URL
+is fixed and sends `Cache-Control: no-store` so that intermediary caches
+do not pair a stale menu with newly registered actions.
 
 The H60A6 moving-point preset is in `catalogue/h60a6_moving_point.json`.
 Version 1 defines the pattern, a palette of one to five RGB triples,

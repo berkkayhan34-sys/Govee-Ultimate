@@ -5,7 +5,7 @@
     "govee_ultimate": {}
   },
   "menu": {
-    "url": "/govee_ultimate_static/menu.js"
+    "url": "/govee_ultimate_static/menu-v1.js"
   },
   "replaces": [
     "govee",

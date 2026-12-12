@@ -6,7 +6,8 @@ from errno import EADDRINUSE
 from ipaddress import IPv4Address
 from pathlib import Path
 
-from homeassistant.components.http import StaticPathConfig
+from aiohttp import web
+from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.network import async_get_enabled_source_ips
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
@@ -22,18 +23,28 @@ _LOGGER = logging.getLogger(__name__)
 PLATFORMS = (Platform.LIGHT, Platform.SENSOR)
 
 
+class MenuView(HomeAssistantView):
+    """Serve the read-only Home Control script without intermediary caches."""
+
+    url = "/govee_ultimate_static/menu-v1.js"
+    extra_urls = ["/govee_ultimate_static/menu.js"]
+    name = "govee_ultimate:menu"
+    requires_auth = False
+
+    async def get(self, _request: web.Request) -> web.FileResponse:
+        return web.FileResponse(
+            Path(__file__).with_name("static") / "menu.js",
+            headers={
+                "Cache-Control": "no-store",
+                "Content-Type": "application/javascript; charset=utf-8",
+            },
+        )
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Serve the Home Control v1 menu script for this Core process."""
     if (http := getattr(hass, "http", None)) is not None:
-        await http.async_register_static_paths(
-            [
-                StaticPathConfig(
-                    "/govee_ultimate_static/menu.js",
-                    str(Path(__file__).with_name("static") / "menu.js"),
-                    cache_headers=False,
-                )
-            ]
-        )
+        http.register_view(MenuView)
     return True
 
 

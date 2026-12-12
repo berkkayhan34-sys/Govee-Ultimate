@@ -153,12 +153,12 @@
   `);
 
   function isH60A6Main(id) {
-    const entry = HC.registry(id);
+    const entry = HC.hass()?.entities?.[id];
     return entry?.platform === "govee_h60a6_local" && entry.unique_id?.endsWith("_main");
   }
 
   function owns(id) {
-    const entry = HC.registry(id);
+    const entry = HC.hass()?.entities?.[id];
     const lanMain = entry?.platform === "govee_lights" && typeof entry.unique_id === "string" &&
       !/_segment_\d+$/.test(entry.unique_id);
     return id.startsWith("light.") &&
@@ -365,7 +365,7 @@
   }
 
   HC.registerPage(mainPage, "gv_title", "lights", (body) => {
-    const lights = Object.keys(HC.hass().states).filter(owns).sort();
+    const lights = Object.keys(HC.hass()?.states ?? {}).filter(owns).sort();
     if (!lights.length) addText(body, HC.t("gv_empty"));
     for (const id of lights) {
       const name = HC.attrs(id)?.friendly_name || id;
