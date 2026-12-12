@@ -41,7 +41,7 @@ H612F was present in the Home Assistant device registry but did not answer
 a status query at its saved LAN endpoint. The Phase 1 candidate bound UDP
 4002 and the existing H60A6 integration reported dropping into send-only
 mode. The Phase 0 package was restored to keep the existing installation
-working. The full model, colour, brightness and 24-hour checks remain open.
+working. The full model, colour and brightness checks remain open.
 An independent follow-up sent three status queries from an ephemeral port.
 All three fixtures answered on UDP 4002 and none answered on the sending
 port, so choosing a different client port does not resolve this conflict.
@@ -54,3 +54,17 @@ specification §10.3. Run hardware acceptance per SKU and record the firmware,
 transport, expected behavior and observation. Ask the owner for the exact
 device and time window before any test that changes a light. Obtain separate
 authorization for a live restart.
+
+## Phase 2–4 offline checks
+
+The core suite verifies the ring and center masks, the length-tagged A3
+sequence, DIY response correlation and request limits, and distinct
+rendered frames and Razer binary commands. The expected packets come
+from the references in [protocol evidence](protocol.md). The BLE
+test inputs are synthetic examples constructed from the documented
+layout. The Razer arm packet is a published example. The offline tests
+do not connect to Bluetooth, a live cloud account or any light.
+
+The owner waived the 24-hour test and set a three-minute maximum per
+test until Phase 5. A passed protocol test does not confirm runtime or
+hardware acceptance.

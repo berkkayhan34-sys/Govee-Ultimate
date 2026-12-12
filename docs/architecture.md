@@ -27,3 +27,8 @@ inventing device state.
 Device identity is independent of transport. The newest explicit command
 wins over stale observations. Retry of an idempotent command is bounded, and
 a superseded power command cannot be replayed.
+
+The H60A6 BLE encoders and the LAN frame renderer and encoder currently
+run only in isolated tests. They have no connection to the light entity
+lifecycle. The Platform API catalogue is read-only and has a bounded
+HTTPS adapter. The config entry does not instantiate it yet.

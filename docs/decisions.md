@@ -34,6 +34,12 @@ başlangıç kararları.
 - **D-09 · Depo.** `berkkayhan34-sys/Govee-Ultimate` herkese açıktır.
   Kurulum, Marketplace (HACS) üzerinden özel depo ekleyerek doğrulanır.
 
+- **D-10 · Test süresi.** Proje sahibi 24 saatlik gözlem koşulunu
+  kaldırdı ve Faz 5'e kadar test başına en çok üç dakika istedi.
+  Geri kalan kabul ölçütleri için kısa test sonucu veya açık durum
+  kaydı gerekir. Erişilemeyen donanımın doğrulaması beklerken sonraki
+  fazların bağımsız yazılım çalışması ilerleyebilir.
+
 ## Faz girdileri
 
 - Faz 1: Govee’nin çevrimiçi LAN kılavuzu temel protokol için birincil

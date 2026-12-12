@@ -30,3 +30,19 @@ Status must match a pending query for that source address. Those checks
 bound processing and catch malformed or unsolicited replies. The Govee
 LAN protocol is unauthenticated; a hostile host on the same network can
 still impersonate a fixture. Avoid exposing port 4002 to untrusted networks.
+
+## Phase 2–4 offline components
+
+The Bluetooth and frame encoders accept bounded commands and reject
+out-of-range input. Their output has no live dispatch path. Bluetooth
+session identity and encryption must be established before enabling
+writes. LAN stream support, ownership and recovery must be verified
+before binding the frame encoder to a light.
+
+The Platform catalogue adapter accepts only two fixed HTTPS routes.
+It sends the key in a single request header, disables redirects,
+bounds response size and request duration, and suppresses upstream
+exception text. The catalogue checks request correlation for DIY
+responses and rejects concurrent calls without queuing or retrying.
+A future config-entry owner must create one catalogue per account and
+keep the key out of diagnostics, failure details and the UI.

@@ -42,3 +42,49 @@ that version or when the version cannot be parsed.
 
 Hardware behavior remains to be measured per SKU. The guide does not document
 `ptReal`, frame streaming, segments, BLE or scene transfer.
+
+## H60A6 Bluetooth candidate
+
+The [Govee Lights ++ BLE guide](https://github.com/Jaano/govee_lights/blob/master/GOVEE_BLE.md)
+describes 20-byte command frames with an XOR of bytes 0–18. The
+[H60A6 protocol notes and implementation](https://github.com/steku/govee-h60a6-local/blob/main/custom_components/govee_h60a6_local/protocol.py)
+describe plaintext `33 05 15 01`, RGB at offsets 4–6, and a 16-bit
+little-endian segment mask at 12–13. The ring is `0x0FFF` and the
+center is `0x1000`. Remaining bytes before the checksum are zero.
+These vectors exercise plaintext framing only. Session negotiation,
+writes to a reachable fixture and state readback are unverified.
+
+For legacy length-tagged A3 blobs, the same source describes the first
+frame as `A3 00 01 <count>` plus 15 bytes. Continuations use `A3 <sequence>`
+plus 17 bytes, with `FF` for the final continuation. A source header
+`50` is rewritten to `58`. Activation is `33 05 04` with a 16-bit
+little-endian scene code. The encoder requires the legacy length field
+to agree with the blob length. The A4 and Bluetooth write paths remain
+unqualified. No app or third-party code was copied.
+
+## Platform API catalogue
+
+Govee's [device discovery reference](https://developer.govee.com/reference/get-you-devices)
+documents `GET /router/api/v1/user/devices`, the `Govee-API-Key` header,
+the device identity fields and the account limit of 30 discovery requests
+per minute. The [dynamic scene reference](https://developer.govee.com/reference/get-light-scene)
+documents `POST /router/api/v1/device/diy-scenes` with `requestId` and
+a payload containing `sku` and `device`. The response example exposes
+`diyScene` options with names and integer IDs. These IDs provide no
+local scene data or Bluetooth payload. A local DIY playback path remains
+unverified. The published table gives no separate DIY quota. The reader
+uses a single request at a time with at least two seconds following
+completion across both routes and at least 60 seconds after a 429.
+
+## DreamView/Razer LAN frame candidate
+
+The [Govee Toolkit LAN protocol notes](https://github.com/damient/govee-toolkit/blob/main/docs/protocol/lan.md)
+describe port 4003 and the `razer` command with Base64 in `data.pt`.
+The binary frame starts with `BB`, a big-endian 16-bit payload length,
+then the command, payload and XOR of all earlier bytes. `B1` has one
+enable byte. `B0` has a gradient flag, an unsigned color count and RGB
+triples. The [Razer protocol reference](https://github.com/bochelork/govee_razer_led/blob/main/PROTOCOL.md)
+gives the arming vector `BB 00 01 B1 01 0A`. Per-model stream support,
+arming delay, frame rate, physical zone order and post-disarm state
+still require measurement. The fixture renderer uses a logical ring
+plus center layout. That layout does not establish the LAN wire order.
