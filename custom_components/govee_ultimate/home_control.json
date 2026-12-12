@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "name": "Govee Ultimate",
+  "lights": {
+    "govee_ultimate": {}
+  },
+  "menu": {
+    "url": "/govee_ultimate_static/menu.js"
+  },
+  "replaces": [
+    "govee",
+    "govee_lights",
+    "govee_light_local",
+    "govee_h60a6_local"
+  ]
+}

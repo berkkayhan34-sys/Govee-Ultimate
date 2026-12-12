@@ -1,15 +1,82 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Govee Ultimate integration entry lifecycle."""
 
-from homeassistant.config_entries import ConfigEntry
+import logging
+from errno import EADDRINUSE
+from ipaddress import IPv4Address
+from pathlib import Path
+
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.components.network import async_get_enabled_source_ips
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers.typing import ConfigType
+
+from .runtime import GoveeConfigEntry, Runtime, load_temperature_ranges
+
+_LOGGER = logging.getLogger(__name__)
+PLATFORMS = (Platform.LIGHT, Platform.SENSOR)
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Load the Phase 0 hub, which owns no runtime resources yet."""
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Serve the Home Control v1 menu script for this Core process."""
+    if (http := getattr(hass, "http", None)) is not None:
+        await http.async_register_static_paths(
+            [
+                StaticPathConfig(
+                    "/govee_ultimate_static/menu.js",
+                    str(Path(__file__).with_name("static") / "menu.js"),
+                    cache_headers=False,
+                )
+            ]
+        )
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload the Phase 0 hub so it can be removed or set up again."""
+async def async_setup_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> bool:
+    """Start one exclusive UDP listener and the entity platforms."""
+    interfaces = tuple(
+        address
+        for address in await async_get_enabled_source_ips(hass)
+        if isinstance(address, IPv4Address)
+    )
+    if not interfaces:
+        raise ConfigEntryNotReady("No enabled IPv4 network interface for Govee LAN")
+
+    ranges = await hass.async_add_executor_job(load_temperature_ranges)
+    runtime = Runtime(hass, entry, interfaces, ranges)
+    try:
+        await runtime.hub.open()
+    except OSError as error:
+        if error.errno != EADDRINUSE:
+            raise ConfigEntryNotReady(
+                "Could not open the Govee LAN listener on UDP port 4002"
+            ) from None
+        runtime.lan_bound = False
+        _LOGGER.warning(
+            "UDP 4002 is occupied; Govee Ultimate actions will coexist without a LAN listener"
+        )
+
+    entry.runtime_data = runtime
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except BaseException:
+        await runtime.close()
+        raise
+    runtime.actions.register()
+    runtime.cloud.register()
+    if runtime.lan_bound:
+        runtime.start(entry, hass)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> bool:
+    """Unload the entity platforms and release the shared LAN listener."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
+
+    entry.runtime_data.cloud.close()
+    await entry.runtime_data.actions.close()
+    await entry.runtime_data.close()
     return True

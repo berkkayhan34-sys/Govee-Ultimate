@@ -1,10 +1,18 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Architecture
 
-Phase 0 implements the Home Assistant config flow and entry lifecycle. One
-installation gets one stable hub entry, with empty data. A repeat flow is
-aborted by the config-entry system. Setup and unload carry no device or
-network side effects.
+One installation gets one stable hub entry. A repeat flow is aborted by
+the config-entry system. Each entry owns a UDP listener, a read-only
+discovery and status poll task, and the entity platforms. Unloading stops
+polls and releases the socket.
+
+The LAN transport dispatches responses only from a discovered address
+or to an outstanding status request. One session serializes each light's
+commands. The session verifies requested fields after sending, retries
+at most once, and drops old polls and retries when a newer command or
+changed endpoint supersedes them. UDP status has no request identifier.
+The integration reports timeouts and confirmation failures without
+inventing device state.
 
 ## Planned boundaries
 
@@ -19,3 +27,39 @@ network side effects.
 Device identity is independent of transport. The newest explicit command
 wins over stale observations. Retry of an idempotent command is bounded, and
 a superseded power command cannot be replayed.
+
+The H60A6 BLE encoders and the LAN frame renderer, encoder and player currently
+run only in isolated tests. They have no connection to the light entity
+lifecycle. The Platform API catalogue is read-only and has a bounded
+HTTPS adapter. The config entry does not instantiate it yet.
+
+The player requires a caller that owns the light session, provides
+measured timing and serializes frame playback with other light commands.
+That caller also owns the snapshot and checks whether restoration is
+still appropriate. The player attempts to disarm and invokes
+that restoration policy on exit.
+
+## Coexistence with existing Govee integrations
+
+Known LAN integrations initialize before Govee Ultimate when configured.
+If UDP 4002 is already bound, Ultimate loads its actions without starting
+LAN discovery or polling. The current listener keeps device state. A
+reload can retry the native LAN bind after the other owner is removed.
+
+H60A6 actions resolve the main light through the entity registry. The
+Bluetooth action calls Home Assistant light.turn_on on the provider zone and
+requires its Bluetooth configuration. The Bluetooth preview uses the configured H60A6 Local connection
+for writes and readback. It accepts only a powered-on static RGB ring,
+stops on a main-light state change and verifies the restored segment
+values when the light was not changed externally. It does not send power
+commands. The provider still owns the light state.
+
+## Home Control v1
+
+Home Control discovers Govee Ultimate through its declarative
+`home_control.json` file. Ultimate serves one menu script. The script uses
+the dashboard's documented API to list supported lights and the named
+scenes they report, and to offer an explicitly confirmed short preview
+on an already-on H60A6. The preview action is intentionally absent from
+the declaration's color-effect actions because it has a different input
+contract. The two integrations do not import one another.

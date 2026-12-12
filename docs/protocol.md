@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Protocol evidence
 
-Phase 0 has no protocol implementation. Before implementing a packet, record
+Before implementing a packet, record
 its transport, direction, device family or SKU, verified format, provenance,
 and an independent example suitable for testing. For captures, record model,
 firmware and date. Keep personal addresses and credentials out of fixtures.
@@ -9,10 +9,92 @@ firmware and date. Keep personal addresses and credentials out of fixtures.
 Label source evidence and hardware results separately. If a fact is missing,
 record the limitation without adding the wire format to production code.
 
-## LAN reference for Phase 1
+## LAN discovery and basic control
 
-- [Govee LAN API guide](https://app-h5.govee.com/user-manual/wlan-guide)
-- [Govee Lights ++ LAN implementation](https://github.com/Jaano/govee_lights/blob/master/custom_components/govee_lights/govee_lan.py)
+The official browser-rendered [Govee LAN API guide](https://app-h5.govee.com/user-manual/wlan-guide)
+was read on 2026-12-11. Its “How to use the LAN API” section documents:
 
-The complete official LAN document has yet to be reviewed. Reference links are
-starting points for investigation, not validated packet evidence.
+| Operation | Command and fields | Transport |
+| --- | --- | --- |
+| Discover | `scan` with `account_topic` set to `reserve` | UDP multicast `239.255.255.250:4001` |
+| Discovery response | `scan` with `ip`, `device`, `sku` and optional firmware metadata | UDP client port `4002` |
+| Power | `turn` with integer `value` of `0` or `1` | Unicast UDP device port `4003` |
+| Brightness | `brightness` with integer `value` from 1 to 100 | Unicast UDP device port `4003` |
+| RGB or white | `colorwc` with `color.r`, `color.g`, `color.b` and `colorTemInKelvin`. Zero kelvin selects RGB; nonzero selects white. The guide gives 2000–9000 K. | Unicast UDP device port `4003` |
+| Read status | `devStatus` with an empty object; reply contains `onOff`, `brightness`, `color` and `colorTemInKelvin`. | Query on UDP port `4003`; reply on client port `4002` |
+
+Each message wraps `cmd` and `data` inside a top-level `msg` object. Use
+the guide's examples as independent test vectors, comparing JSON values.
+The guide gives the protocol range, not the supported range of every model.
+
+The [Govee Lights ++ LAN implementation](https://github.com/Jaano/govee_lights/blob/master/custom_components/govee_lights/govee_lan.py)
+uses a shared socket hub and per-device pacing, and verifies state before
+retrying. Its controller is a separate dependency. The official JSON commands
+above can be implemented with the Python standard library.
+
+The [Govee Local API device table](https://github.com/Galorhallen/govee-local-api/blob/develop/SUPPORTED_DEVICES.md)
+provides model-specific white ranges for H60A6, H80A4 and H612F.
+The [H60A6 firmware reports](https://github.com/lasswellt/govee-homeassistant/issues/308)
+describe a reboot and unexpected power-on after LAN power-off on Wi-Fi
+firmware 1.00.48. Several owners confirmed normal power-off from 1.00.49.
+Read `wifiVersionSoft` from the scan reply and suppress LAN power-off below
+that version or when the version cannot be parsed.
+
+Hardware behavior remains to be measured per SKU. The guide does not document
+`ptReal`, frame streaming, segments, BLE or scene transfer.
+
+## H60A6 Bluetooth candidate
+
+The [Govee Lights ++ BLE guide](https://github.com/Jaano/govee_lights/blob/master/GOVEE_BLE.md)
+describes 20-byte command frames with an XOR of bytes 0–18. The
+[H60A6 protocol notes and implementation](https://github.com/steku/govee-h60a6-local/blob/main/custom_components/govee_h60a6_local/protocol.py)
+describe plaintext `33 05 15 01`, RGB at offsets 4–6, and a 16-bit
+little-endian segment mask at 12–13. The ring is `0x0FFF` and the
+center is `0x1000`. Remaining bytes before the checksum are zero.
+These vectors exercise plaintext framing only. Session negotiation,
+writes to a reachable fixture and state readback are unverified.
+
+For legacy length-tagged A3 blobs, the same source describes the first
+frame as `A3 00 01 <count>` plus 15 bytes. Continuations use `A3 <sequence>`
+plus 17 bytes, with `FF` for the final continuation. A source header
+`50` is rewritten to `58`. Activation is `33 05 04` with a 16-bit
+little-endian scene code. The encoder requires the legacy length field
+to agree with the blob length. The design and the H60A6 notes specify
+15 ms between parameter frames and 220 ms before activation. The uploader
+stops on a write failure. The A4 and live Bluetooth write paths remain
+unqualified. No app or third-party code was copied.
+
+## Platform API catalogue
+
+Govee's [device discovery reference](https://developer.govee.com/reference/get-you-devices)
+documents `GET /router/api/v1/user/devices`, the `Govee-API-Key` header,
+the device identity fields and the account limit of 30 discovery requests
+per minute. The [dynamic scene reference](https://developer.govee.com/reference/get-light-scene)
+documents `POST /router/api/v1/device/diy-scenes` with `requestId` and
+a payload containing `sku` and `device`. The response example exposes
+`diyScene` options with names and integer IDs. These IDs provide no
+local scene data or Bluetooth payload. A local DIY playback path remains
+unverified. The published table gives no separate DIY quota. The reader
+uses a single request at a time with at least two seconds following
+completion across both routes and at least 60 seconds after a 429.
+
+## DreamView/Razer LAN frame candidate
+
+The [Govee Toolkit LAN protocol notes](https://github.com/damient/govee-toolkit/blob/main/docs/protocol/lan.md)
+describe port 4003 and the `razer` command with Base64 in `data.pt`.
+The binary frame starts with `BB`, a big-endian 16-bit payload length,
+then the command, payload and XOR of all earlier bytes. `B1` has one
+enable byte. `B0` has a gradient flag, an unsigned color count and RGB
+triples. The [Razer protocol reference](https://github.com/bochelork/govee_razer_led/blob/main/PROTOCOL.md)
+gives the arming vector `BB 00 01 B1 01 0A`. Per-model stream support,
+arming delay, frame rate, physical zone order and post-disarm state
+still require measurement. The fixture renderer uses a logical ring
+plus center layout. That layout does not establish the LAN wire order.
+
+DIY activation uses the documented Platform API device-control endpoint
+with dynamic scene capability, instance `diyScene`, and the integer value
+from that target's returned catalogue. Sources are the
+[Govee device discovery](https://developer.govee.com/reference/get-you-devices)
+and [device control](https://developer.govee.com/reference/control-you-devices)
+references. The actuator response is correlated by request ID and is not
+treated as optical evidence.

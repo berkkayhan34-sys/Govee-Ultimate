@@ -13,3 +13,32 @@ CONFIG_TEXT = {
         "Govee Ultimate zaten yapılandırılmış.",
     ),
 }
+
+DEVICE_TEXT = {
+    "en": ("Active transport", "Last command result"),
+    "tr": ("Etkin bağlantı yolu", "Son komut sonucu"),
+}
+
+
+CLOUD_TEXT = {
+    "en": {
+        "title": "Govee Platform API",
+        "description": "Leave the key blank to keep the existing settings.",
+        "key": "New API key",
+        "remove": "Remove the saved key",
+        "invalid": "The Govee API key is invalid.",
+        "unavailable": "The Govee Platform API could not be reached.",
+        "issue_title": "Govee Platform API key rejected",
+        "issue_description": "Open Govee Ultimate options to replace or remove the saved API key.",
+    },
+    "tr": {
+        "title": "Govee Platform API",
+        "description": "Mevcut ayarları korumak için anahtar alanını boş bırakın.",
+        "key": "Yeni API anahtarı",
+        "remove": "Kayıtlı anahtarı kaldır",
+        "invalid": "Govee API anahtarı geçersiz.",
+        "unavailable": "Govee Platform API hizmetine ulaşılamadı.",
+        "issue_title": "Govee Platform API anahtarı reddedildi",
+        "issue_description": "Kayıtlı anahtarı değiştirmek veya kaldırmak için Govee Ultimate seçeneklerini açın.",
+    },
+}

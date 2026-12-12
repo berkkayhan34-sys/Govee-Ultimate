@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+set_segment_color:
+  name: Set H60A6 zone color over Bluetooth
+  description: Send a ring or center color through the configured H60A6 Local Bluetooth connection.
+  fields:
+    entity_id:
+      name: Main light
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: govee_h60a6_local
+              domain: light
+    segment:
+      name: Zone
+      required: true
+      selector:
+        select:
+          options:
+            - ring
+            - center
+    rgb_color:
+      name: RGB color
+      required: true
+      selector:
+        color_rgb:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+play_effect:
+  name: Preview H60A6 moving point
+  description: Run a bounded Bluetooth animation on a powered-on H60A6 in static RGB mode. The result includes frame count and ring restoration.
+  fields:
+    entity_id:
+      name: Main light
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: govee_h60a6_local
+              domain: light
+    frames_per_second:
+      name: Test frame rate
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 12
+          mode: box
+    arm_delay_ms:
+      name: Delay before the first frame in milliseconds
+      required: true
+      selector:
+        number:
+          min: 80
+          max: 2000
+          mode: box
+    duration:
+      name: Duration in seconds
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 30
+          mode: box
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+list_diy_scenes:
+  name: List Govee DIY scenes
+  description: Return the DIY scene names published for this light by the configured account.
+  fields:
+    entity_id:
+      name: Govee light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+
+play_diy_scene:
+  name: Play a Govee DIY scene
+  description: Run an exact scene name from the configured account's catalogue for this light.
+  fields:
+    entity_id:
+      name: Govee light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    scene:
+      name: Exact scene name
+      required: true
+      selector:
+        text:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:

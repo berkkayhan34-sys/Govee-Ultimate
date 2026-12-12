@@ -17,6 +17,35 @@ creation again, and generated translation freshness. The three GitHub jobs
 must pass. Follow the README's installation instructions on a test instance.
 Confirm the integration is loaded and the second setup is rejected.
 
+Run the LAN protocol and state tests with only Python:
+
+```powershell
+$env:PYTHONPATH = "custom_components/govee_ultimate"
+python -m unittest discover -s tests/core -v
+```
+
+The Home Assistant test drives discovery and the normal `light.turn_on`
+and `light.turn_off` service paths against an isolated LAN transport.
+
+2026-12-11 LAN read-only check: discovery and status replied from one H60A6
+(Wi-Fi firmware 1.00.49) and two H80A4 fixtures (1.00.29). H612F did not
+reply in that check. This initial check established status communication only.
+
+The Phase 1 candidate `6003f44` was installed on Home Assistant 2026.12.2.
+One H60A6 (Wi-Fi 1.00.49) and one H80A4 (Wi-Fi 1.00.29) confirmed power-on
+and power-off over LAN through the Home Assistant light UI. Both were
+restored to their initial off state. A follow-up poll still reported the
+H60A6 off after the previously reported reboot window.
+
+H612F was present in the Home Assistant device registry but did not answer
+a status query at its saved LAN endpoint. The Phase 1 candidate bound UDP
+4002 and the existing H60A6 integration reported dropping into send-only
+mode. The Phase 0 package was restored to keep the existing installation
+working. The full model, colour and brightness checks remain open.
+An independent follow-up sent three status queries from an ephemeral port.
+All three fixtures answered on UDP 4002 and none answered on the sending
+port, so choosing a different client port does not resolve this conflict.
+
 ## Device tests for later phases
 
 Use real captures or trustworthy independent reference vectors for packets.
@@ -25,3 +54,71 @@ specification §10.3. Run hardware acceptance per SKU and record the firmware,
 transport, expected behavior and observation. Ask the owner for the exact
 device and time window before any test that changes a light. Obtain separate
 authorization for a live restart.
+
+## Phase 2–4 offline checks
+
+The core suite verifies the ring and center masks, the length-tagged A3
+sequence and aborted writes, DIY response correlation and request limits,
+and distinct rendered frames and Razer binary commands. The player tests verify that
+stop and cancellation run cleanup even if the disarm write fails.
+The expected packets come from [protocol evidence](protocol.md). The BLE
+test inputs are synthetic examples constructed from the documented
+layout. The Razer arm packet is a published example. The offline tests
+do not connect to Bluetooth, a live cloud account or any light.
+
+The owner waived the 24-hour test and set a three-minute maximum per
+test until Phase 5. A passed protocol test does not confirm runtime or
+hardware acceptance.
+
+## Coexistence smoke test
+
+Leave the current UDP 4002 owner installed. Check Ultimate diagnostics
+for `lan_listener: occupied` and verify that its actions are registered.
+On a configured H60A6 Local main light, try the ring and center separately
+through `govee_ultimate.set_segment_color`. Restore the original fixture
+state. Run `govee_ultimate.play_effect` only while the fixture is on, with
+a short duration. Its response counts transmitted frames. Actual motion,
+frame rate, and restored appearance require independent observation.
+
+2026-12-12, Home Assistant 2026.12.2, live candidate `50d0928`:
+Ultimate reported UDP 4002 occupied and loaded without its own LAN
+listener. The configured H60A6 Local provider routed the ring and
+center actions through Bluetooth. Both zone entities reported the
+requested RGB values. These are provider-side state results, not
+optical or Bluetooth notification measurements. The three-second LAN
+preview submitted 14 datagrams containing color frames at the requested
+5 fps, and the original reported main power state was restored. The
+test has no visual measurement, so it does not establish movement,
+physical zone order, maximum frame rate, or restored appearance on the
+fixture. The launch-only test automation was removed from configuration.
+Home Assistant responded with HTTP 200 after the test.
+
+## Live Ocean and frame readback
+
+On 2026-12-12, Home Assistant 2026.12.2 ran candidate `68344f0`.
+The H60A6 Local catalogue supplied Ocean and the provider uploaded it
+over Bluetooth. A separate device status query returned the same native
+scene code. Home Assistant also reported Ocean.
+
+The 12-second LAN moving-point preview submitted 58 frames. Three BLE
+status replies were collected while the preview was active. None showed
+the requested moving point on the reported ring segments. This does
+not establish whether the firmware exposes rendered LAN overlay colors
+in its BLE status. There was no optical observation, so physical
+playback and maximum frame rate remain unverified. The original main
+power state was reported after restoration. The live sequence took
+about 15 seconds and its temporary startup probe was removed.
+
+GTA VI was absent from the H60A6 scene list and no Platform API account
+was configured in Home Assistant. A similarly named local room script
+sets fixed colors on multiple fixtures; it was not activated as a DIY
+scene.
+
+## Home Control start
+
+Home Control 0.49.1 loaded the v1 provider and registered the expected
+menu path. An HTTP download of the menu matched the deployed file hash.
+Run `node --test tests/frontend/home_control.test.cjs` for the admin/version
+gate, keyboard access, device targeting and preview constraints.
+The detailed screens, app-reference visual comparison and slider
+scenario 10 remain open.

@@ -1,11 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Verify the actual Home Assistant config-entry flow and lifecycle."""
 
+from unittest.mock import AsyncMock, Mock
+
+import pytest
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.govee_ultimate.const import DOMAIN
+from custom_components.govee_ultimate.const import CONF_API_KEY, DOMAIN
+from custom_components.govee_ultimate.core.platform_api import InvalidKey
+
+pytestmark = pytest.mark.usefixtures("isolate_govee_network")
 
 
 async def test_hub_can_be_added_once_and_recreated(hass: HomeAssistant) -> None:
@@ -63,3 +69,37 @@ async def test_second_setup_while_first_is_open(hass: HomeAssistant) -> None:
     assert confirmed["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+
+
+async def test_cloud_options_store_only_valid_replacement(
+    hass: HomeAssistant, monkeypatch
+):
+    flow = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    setup = await hass.config_entries.flow.async_configure(flow["flow_id"], {})
+    entry = setup["result"]
+    await hass.async_block_till_done()
+    client = Mock()
+    client.devices = AsyncMock(side_effect=[InvalidKey(), ()])
+    monkeypatch.setattr(
+        "custom_components.govee_ultimate.config_flow.platform_catalogue",
+        Mock(return_value=client),
+    )
+    options = await hass.config_entries.options.async_init(entry.entry_id)
+    rejected = await hass.config_entries.options.async_configure(
+        options["flow_id"], {CONF_API_KEY: "invalid-test-key"}
+    )
+    assert rejected["errors"] == {CONF_API_KEY: "invalid_key"}
+    assert CONF_API_KEY not in entry.options
+
+    accepted = await hass.config_entries.options.async_configure(
+        options["flow_id"], {CONF_API_KEY: "accepted-test-key"}
+    )
+    assert accepted["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_API_KEY] == "accepted-test-key"
+    options = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        options["flow_id"], {"remove_key": True}
+    )
+    assert CONF_API_KEY not in entry.options
