@@ -211,6 +211,17 @@ set_segments:
       selector:
         boolean:
 
+list_local_scenes:
+  name: List H60A6 local scenes
+  description: Return the selected light's scene names and categories.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+
 play_local_scene:
   name: Play an H60A6 Bluetooth scene
   description: Play an exact named H60A6 Local catalogue scene and verify its code on the powered-on fixture.

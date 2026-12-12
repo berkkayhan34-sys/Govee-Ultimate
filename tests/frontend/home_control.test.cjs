@@ -20,23 +20,46 @@ const registry = {
   "light.other": { platform: "other", unique_id: "other" },
 };
 
-function load({ version = 1, isAdmin = true, isOn = true } = {}) {
+function element() {
+  return {
+    children: [], isConnected: true,
+    appendChild(item) { this.children.push(item); },
+    replaceChildren(...items) { this.children = items; },
+    setAttribute(key, value) { this[key] = value; },
+    addEventListener(type, listener) { this[type] = listener; },
+  };
+}
+
+function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy } = {}) {
   const pages = {};
   const calls = [];
   const opened = [];
   const secondId = "light.second";
   const fixtureStates = { ...states, [secondId]: { friendly_name: "Second", brightness: 180 } };
+  const services = { play_effect: {} };
+  const requests = [];
+  if (catalogue) {
+    services.list_local_scenes = {};
+    fixtureStates[mainId] = {
+      ...states[mainId], effect_list: ["Scene: Ocean", "Scene: Halloween", "Scene: Fallback"],
+    };
+  }
+  if (diy) {
+    services.list_diy_scenes = {};
+    services.play_diy_scene = {};
+  }
   const fixtureRegistry = { ...registry, [secondId]: { platform: "govee_ultimate" } };
   const on = new Map([[mainId, isOn]]);
   const HC = {
     version, isAdmin,
-    hass: () => ({ states: fixtureStates, services: { govee_ultimate: { play_effect: {} } } }),
+    hass: () => ({ states: fixtureStates, services: { govee_ultimate: services } }),
     attrs: (id) => fixtureStates[id],
     registry: (id) => fixtureRegistry[id],
     state: (id) => (on.get(id) ?? true) ? "on" : "off",
     isOn: (id) => on.get(id) ?? true,
     t: (key) => key,
     addStrings() {},
+    addStyles() {},
     registerSettings() {},
     registerPage(key, title, icon, build) { pages[key] = build; },
     row(icon, name, options) {
@@ -56,13 +79,17 @@ function load({ version = 1, isAdmin = true, isOn = true } = {}) {
       },
     },
     confirm: (_, doCall) => doCall(),
+    async serviceResponse(domain, action, data) {
+      requests.push([domain, action, data.entity_id]);
+      return { scenes: action === "list_local_scenes" ? catalogue : diy };
+    },
     call: (domain, action, data) => calls.push([domain, action, JSON.parse(JSON.stringify(data))]),
   };
   vm.runInNewContext(script, {
     window: { HomeControl: HC },
-    document: { createElement: () => ({}) },
+    document: { createElement: element },
   });
-  return { pages, calls, opened, on };
+  return { pages, calls, opened, on, requests };
 }
 
 function render(page, id) {
@@ -136,4 +163,39 @@ test("off and foreign lights cannot receive the preview", () => {
   assert.equal(render(pages["gv-scenes"], mainId).length, 1);
   assert.equal(render(pages["gv-scenes"], "light.other")[0].textContent, "gv_empty");
   assert.deepEqual(calls, []);
+});
+
+test("category filters use advertised scene keys and leave unknown scenes reachable", async () => {
+  const { pages, calls, requests } = load({ catalogue: [
+    { effect: "Scene: Halloween", name: "Halloween", category: "Festival" },
+    { effect: "Scene: Ocean", name: "Ocean", category: "Natural" },
+    { effect: "Scene: Missing", name: "Missing", category: "Life" },
+  ] });
+  const [library] = render(pages["gv-scenes"], mainId);
+  await Promise.resolve();
+  const [filters, grid] = library.children;
+  assert.deepEqual(filters.children.map((button) => button.textContent), ["gv_natural", "gv_festival", "gv_other"]);
+  assert.equal(grid.children[0].name, "gv_ocean");
+  const [natural, festival, other] = filters.children;
+  assert.equal(natural["aria-pressed"], "true");
+  festival.click();
+  assert.equal(natural["aria-pressed"], "false");
+  assert.equal(festival["aria-pressed"], "true");
+  grid.children[0].options.tap();
+  other.click();
+  assert.equal(grid.children[0].name, "Fallback");
+  assert.deepEqual(requests, [["govee_ultimate", "list_local_scenes", mainId]]);
+  assert.deepEqual(calls, [["light", "turn_on", { entity_id: mainId, effect: "Scene: Halloween" }]]);
+});
+
+test("saved DIY scene names are loaded and played explicitly on the selected device", async () => {
+  const { pages, calls, requests } = load({ diy: ["GTA VI", "GTA VI", null] });
+  const [results] = render(pages["gv-diy"], mainId);
+  await Promise.resolve();
+  assert.deepEqual(results.children.map(({ name }) => name), ["GTA VI"]);
+  results.children[0].options.tap();
+  assert.deepEqual(requests, [["govee_ultimate", "list_diy_scenes", mainId]]);
+  assert.deepEqual(calls, [["govee_ultimate", "play_diy_scene", {
+    entity_id: mainId, scene: "GTA VI", confirm: true,
+  }]]);
 });

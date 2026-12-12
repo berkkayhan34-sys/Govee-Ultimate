@@ -129,6 +129,19 @@ also checks that an off or foreign light receives no brightness command.
 Detailed screens, app-reference visual comparison and the live
 dashboard run of scenario 10 remain open.
 
+The H60A6 Govee Home references show Natural, Festival, Soothing,
+and Life scene categories. Ocean appears in Natural. The Ultimate
+library uses the provider's category metadata and only offers scenes
+that the light advertises in Home Assistant. Unknown categories or
+unclassified scenes remain accessible. The reference for the GTA VI
+pattern shows a segmented concentric drawing; it does not provide
+protocol data or establish that all of those segments are addressable
+through Home Assistant. The DIY page lists and plays the account's
+exact saved names, without recreating or editing the drawing.
+An isolated browser fixture showed all four categories in Turkish,
+switched from Ocean to the Festival list, and recorded an explicitly
+confirmed GTA VI command addressed to the selected fixture.
+
 ## Bluetooth fallback and LAN fixture retest
 
 On 2026-12-12, Home Assistant 2026.12.2 ran Govee Ultimate 0.2.2.

@@ -2,6 +2,7 @@
 """Exercise HA actions without a radio or live fixture."""
 
 from errno import EADDRINUSE
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -14,6 +15,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.govee_ultimate.coexistence import (
     H60A6_PROVIDER,
+    LIST_LOCAL_SCENES,
     PLAY_EFFECT,
     SET_SEGMENT,
 )
@@ -45,6 +47,50 @@ async def test_port_conflict_keeps_actions_available(hass: HomeAssistant, monkey
     assert hass.services.has_service(DOMAIN, PLAY_EFFECT)
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert not hass.services.has_service(DOMAIN, PLAY_EFFECT)
+    assert not hass.services.has_service(DOMAIN, LIST_LOCAL_SCENES)
+
+
+async def test_local_scene_metadata_excludes_transport_data(hass: HomeAssistant):
+    await _setup(hass)
+    entry = MockConfigEntry(domain=H60A6_PROVIDER, data={"sku": "H60A6"})
+    entry.add_to_hass(hass)
+    entry._async_set_state(hass, ConfigEntryState.LOADED, None)
+    registry = er.async_get(hass)
+    main = registry.async_get_or_create(
+        "light", H60A6_PROVIDER, f"{entry.entry_id}_main", config_entry=entry
+    )
+    ring = registry.async_get_or_create(
+        "light", H60A6_PROVIDER, f"{entry.entry_id}_ring", config_entry=entry
+    )
+    catalogue = {
+        "Scene: Ocean": SimpleNamespace(
+            name="Ocean",
+            category="Natural",
+            scene_code=42,
+            scene_param="private-payload",
+        )
+    }
+    hass.data[H60A6_PROVIDER] = {
+        "coordinators": {entry.entry_id: SimpleNamespace(scenes=catalogue)}
+    }
+    response = await hass.services.async_call(
+        DOMAIN,
+        LIST_LOCAL_SCENES,
+        {"entity_id": main.entity_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert response == {
+        "scenes": [{"effect": "Scene: Ocean", "name": "Ocean", "category": "Natural"}]
+    }
+    with pytest.raises(HomeAssistantError, match="Select the main light"):
+        await hass.services.async_call(
+            DOMAIN,
+            LIST_LOCAL_SCENES,
+            {"entity_id": ring.entity_id},
+            blocking=True,
+            return_response=True,
+        )
 
 
 async def test_light_action_requires_confirmation_and_resolves_provider(

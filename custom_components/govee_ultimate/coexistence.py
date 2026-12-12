@@ -25,6 +25,7 @@ H60A6_PROVIDER = "govee_h60a6_local"
 SET_SEGMENT = "set_segment_color"
 SET_SEGMENTS = "set_segments"
 PLAY_LOCAL_SCENE = "play_local_scene"
+LIST_LOCAL_SCENES = "list_local_scenes"
 PLAY_EFFECT = "play_effect"
 
 _CHANNEL = vol.All(int, vol.Range(min=0, max=255))
@@ -120,11 +121,25 @@ class CoexistenceActions:
             self._play_local_scene,
             schema=_LOCAL_SCENE_SCHEMA,
         )
+        async_register_admin_service(
+            self.hass,
+            DOMAIN,
+            LIST_LOCAL_SCENES,
+            self._list_local_scenes,
+            schema=vol.Schema({vol.Required(ATTR_ENTITY_ID): cv.entity_id}),
+            supports_response=SupportsResponse.ONLY,
+        )
 
     async def close(self) -> None:
         """Signal attached previews to disarm before Home Assistant unloads."""
         self._closing = True
-        for action in (SET_SEGMENT, SET_SEGMENTS, PLAY_LOCAL_SCENE, PLAY_EFFECT):
+        for action in (
+            SET_SEGMENT,
+            SET_SEGMENTS,
+            PLAY_LOCAL_SCENE,
+            LIST_LOCAL_SCENES,
+            PLAY_EFFECT,
+        ):
             self.hass.services.async_remove(DOMAIN, action)
         active = tuple(self._active.values())
         for stop, _ in active:
@@ -198,6 +213,26 @@ class CoexistenceActions:
     def _coordinator(self, entry: ConfigEntry):
         provider = self.hass.data.get(H60A6_PROVIDER, {})
         return provider.get("coordinators", {}).get(entry.entry_id)
+
+    async def _list_local_scenes(
+        self, call: ServiceCall
+    ) -> dict[str, list[dict[str, str]]]:
+        entry = self._target(call.data[ATTR_ENTITY_ID])
+        catalogue = getattr(self._coordinator(entry), "scenes", {})
+        metadata = []
+        for effect, scene in catalogue.items():
+            name = getattr(scene, "name", None)
+            category = getattr(scene, "category", None)
+            if (
+                isinstance(effect, str)
+                and effect.startswith("Scene: ")
+                and isinstance(name, str)
+                and 1 <= len(name) <= 128
+                and isinstance(category, str)
+                and 1 <= len(category) <= 128
+            ):
+                metadata.append({"effect": effect, "name": name, "category": category})
+        return {"scenes": metadata}
 
     async def _set_segments(self, call: ServiceCall) -> None:
         entity_id = call.data[ATTR_ENTITY_ID]
