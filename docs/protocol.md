@@ -105,6 +105,13 @@ accepts only device-advertised snapshot names, music modes and field
 values. Activation uses the same paced control endpoint as DIY.
 See [Govee's device capability reference](https://developer.govee.com/reference/get-you-devices).
 
+Factory playback reads `POST /router/api/v1/device/scenes` for the
+selected device and uses its exact named `lightScene` option. The
+control value contains `id` and `paramId` from that option. The
+integration supplies no frame rate, RGB overrides or tempo values.
+The optional Home Control action uses the same account pacing and
+requires explicit confirmation. See [Govee's dynamic scene reference](https://developer.govee.com/reference/get-light-scene).
+
 For H60A6 multi-layer A4 scenes, the first frame starts with
 `A4 00 00 01`, a little-endian 16-bit total packet count, and at most
 237 bytes of scene data. Continuation frames contain `A4`, a

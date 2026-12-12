@@ -188,6 +188,17 @@ color commands. The live controller accepted a short discovery session
 but did not report the configured H60A6 address. The new editor's live
 readback remains pending.
 
+The Govee Home Rainbow reference has a speed control and palette choices.
+The Home Control detail page provides native playback and an explicitly
+confirmed factory preset command. The moving-point preview is limited to
+the Effects page. The installed H60A6 catalogue has no verified adjustable
+speed metadata; the detail screen does not offer that setting.
+
+On 2026-12-12, Govee acknowledged a Rainbow request based on the exact
+factory option advertised for the powered-on H60A6. The status response
+confirmed that power remained on. It returned an empty native scene value
+and no animation cadence, so the visual result was not verified.
+
 ## Bluetooth fallback and LAN fixture retest
 
 On 2026-12-12, Home Assistant 2026.12.2 ran Govee Ultimate 0.2.2.

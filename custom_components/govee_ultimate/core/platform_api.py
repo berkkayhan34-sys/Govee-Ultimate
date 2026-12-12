@@ -10,6 +10,7 @@ from .lan_protocol import DEVICE_ID, SKU
 
 DEVICES_PATH = "/router/api/v1/user/devices"
 DIY_PATH = "/router/api/v1/device/diy-scenes"
+FACTORY_PATH = "/router/api/v1/device/scenes"
 CONTROL_PATH = "/router/api/v1/device/control"
 REQUEST_INTERVAL = 2.0
 RATE_LIMIT_COOLDOWN = 60.0
@@ -35,6 +36,15 @@ class DiyScene:
 
     name: str
     value: int
+
+
+@dataclass(frozen=True, slots=True)
+class FactoryScene:
+    """A factory scene and parameter ID advertised together by Govee."""
+
+    name: str
+    scene_id: int
+    param_id: int
 
 
 class PlatformCatalogue:
@@ -88,12 +98,43 @@ class PlatformCatalogue:
 
     async def diy_scenes(self, sku: str, identity: str) -> tuple[DiyScene, ...]:
         """Read DIY names and numeric IDs without sending a control command."""
+        return _scene_options(
+            await self._scene_capabilities(DIY_PATH, sku, identity), "diyScene"
+        )
+
+    async def factory_scenes(self, sku: str, identity: str) -> tuple[FactoryScene, ...]:
+        """Read the device's published native presets and their unmodified IDs."""
+        capabilities = await self._scene_capabilities(FACTORY_PATH, sku, identity)
+        scenes = []
+        for capability in capabilities:
+            if (
+                not isinstance(capability, dict)
+                or capability.get("type") != "devices.capabilities.dynamic_scene"
+                or capability.get("instance") != "lightScene"
+                or not isinstance(parameters := capability.get("parameters"), dict)
+                or parameters.get("dataType") != "ENUM"
+                or not isinstance(options := parameters.get("options"), list)
+            ):
+                continue
+            for option in options:
+                if (
+                    isinstance(option, dict)
+                    and isinstance(name := option.get("name"), str)
+                    and 1 <= len(name) <= 256
+                    and isinstance(value := option.get("value"), dict)
+                    and _is_scene_id(scene_id := value.get("id"))
+                    and _is_scene_id(param_id := value.get("paramId"))
+                ):
+                    scenes.append(FactoryScene(name, scene_id, param_id))
+        return tuple(dict.fromkeys(scenes))
+
+    async def _scene_capabilities(self, path: str, sku: str, identity: str) -> list:
         if not _valid_identity(sku, identity):
             raise ValueError("Invalid Govee device identity")
         identity = identity.upper()
         result = await self._fetch(
             "POST",
-            DIY_PATH,
+            path,
             {"requestId": str(uuid4()), "payload": {"sku": sku, "device": identity}},
         )
         payload = result.get("payload")
@@ -103,8 +144,8 @@ class PlatformCatalogue:
             or payload.get("device") != identity
             or not isinstance(capabilities := payload.get("capabilities"), list)
         ):
-            raise PlatformError("Invalid Govee Platform API DIY scene response")
-        return _scene_options(capabilities, "diyScene")
+            raise PlatformError("Invalid Govee Platform API scene response")
+        return capabilities
 
     async def device_capabilities(self, sku: str, identity: str) -> list:
         """Return one exact account device's advertised capability records."""
@@ -145,6 +186,20 @@ class PlatformCatalogue:
     ) -> None:
         """Apply validated device-advertised music controls."""
         await self._control(sku, identity, "music_setting", "musicMode", fields)
+
+    async def activate_factory_scene(
+        self, sku: str, identity: str, scene: FactoryScene
+    ) -> None:
+        """Play the original factory preset without specifying speed or RGB."""
+        if not _is_scene_id(scene.scene_id) or not _is_scene_id(scene.param_id):
+            raise ValueError("Invalid Govee factory scene IDs")
+        await self._control(
+            sku,
+            identity,
+            "dynamic_scene",
+            "lightScene",
+            {"id": scene.scene_id, "paramId": scene.param_id},
+        )
 
     async def _control(
         self, sku: str, identity: str, kind: str, instance: str, value: int | dict

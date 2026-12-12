@@ -9,6 +9,7 @@ from ..core.platform_api import (
     CONTROL_PATH,
     DEVICES_PATH,
     DIY_PATH,
+    FACTORY_PATH,
     PlatformCatalogue,
     PlatformError,
 )
@@ -27,6 +28,7 @@ def platform_catalogue(session: ClientSession, api_key: str) -> PlatformCatalogu
         if (method, path) not in {
             ("GET", DEVICES_PATH),
             ("POST", DIY_PATH),
+            ("POST", FACTORY_PATH),
             ("POST", CONTROL_PATH),
         }:
             raise PlatformError("Unsupported Govee Platform API operation")

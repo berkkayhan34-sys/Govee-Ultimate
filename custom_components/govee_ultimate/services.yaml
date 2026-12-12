@@ -153,6 +153,27 @@ play_cloud_snapshot:
       selector:
         boolean:
 
+play_factory_scene:
+  name: Play an original Govee scene
+  description: Play the exact factory scene published for this light by the official Govee Platform API.
+  fields:
+    entity_id:
+      name: Govee light
+      required: true
+      selector:
+        entity:
+          domain: light
+    scene:
+      name: Original scene name
+      required: true
+      selector:
+        text:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
 play_cloud_music:
   name: Play a Govee music mode
   description: Start a music mode supported by the selected light's Govee cloud capabilities.

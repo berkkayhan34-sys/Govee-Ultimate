@@ -39,7 +39,7 @@ complete static RGB baseline and confirms restored colors and brightness
 by device readback. It never sends a power command. External state
 changes stop rendering and may supersede the original ring snapshot.
 
-The Platform client supports only the official HTTPS discovery, DIY list
+The Platform client supports only the official HTTPS discovery, scene catalogue
 and device control routes. It sends the key in a request header, disables
 redirects, bounds response size and duration, and suppresses upstream
 exception text. Administrator authorization applies to the actions.
@@ -49,7 +49,8 @@ The optional Platform API key stays in the Home Assistant config entry
 options and is never prefilled in the options form. Activation resolves
 an exact unambiguous DIY name from that target's current catalogue and
 rechecks the configured account and entity before sending one write.
-An invalid credential creates a redacted repair issue. The write is not
+Factory playback uses the same checks and sends only the two IDs for one
+exact catalogue match. An invalid credential creates a redacted repair issue. The write is not
 retried automatically. The read and write share the same account pace.
 
 ## Migration preview

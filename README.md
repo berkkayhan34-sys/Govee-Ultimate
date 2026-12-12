@@ -10,8 +10,10 @@ for each fixture. When UDP 4002 is occupied, Ultimate starts its actions
 without taking over the existing LAN listener.
 
 For an H60A6 with H60A6 Local and Bluetooth configured, open the scene
-page from **Home Control → Settings → Govee Ultimate**. The moving-point
-preview requires a powered-on light and an observable static RGB ring.
+page from **Home Control → Settings → Govee Ultimate → your light**.
+Scene details offer native playback and an optional original preset
+from the Govee Platform API. Open **Effects** for the moving-point
+preview, which requires a powered-on light and an observable static RGB ring.
 `govee_ultimate.play_local_scene` loads a scene from the H60A6 Local
 catalogue and checks the device's Bluetooth response.
 `govee_ultimate.set_segments` applies one color to selected ring

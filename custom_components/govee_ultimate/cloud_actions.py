@@ -37,6 +37,7 @@ LIST = "list_diy_scenes"
 PLAY = "play_diy_scene"
 CAPABILITIES = "cloud_capabilities"
 PLAY_SNAPSHOT = "play_cloud_snapshot"
+PLAY_FACTORY = "play_factory_scene"
 PLAY_MUSIC = "play_cloud_music"
 LAN_PROVIDER = "govee_lights"
 _TARGET = {vol.Required(ATTR_ENTITY_ID): cv.entity_id}
@@ -91,6 +92,9 @@ class CloudActions:
             self._hass, DOMAIN, PLAY_SNAPSHOT, self._play_snapshot, schema=_NAMED_SCENE
         )
         async_register_admin_service(
+            self._hass, DOMAIN, PLAY_FACTORY, self._play_factory, schema=_NAMED_SCENE
+        )
+        async_register_admin_service(
             self._hass,
             DOMAIN,
             PLAY_MUSIC,
@@ -113,7 +117,14 @@ class CloudActions:
         self._active = False
         self._catalogue = None
         self._key = None
-        for action in (LIST, PLAY, CAPABILITIES, PLAY_SNAPSHOT, PLAY_MUSIC):
+        for action in (
+            LIST,
+            PLAY,
+            CAPABILITIES,
+            PLAY_SNAPSHOT,
+            PLAY_FACTORY,
+            PLAY_MUSIC,
+        ):
             self._hass.services.async_remove(DOMAIN, action)
 
     def _client(self) -> PlatformCatalogue:
@@ -242,6 +253,22 @@ class CloudActions:
                 )
             await self._confirm_target(client, entity_id, target)
             await client.activate_scene(*target, "snapshot", matches[0])
+        except PlatformError as err:
+            raise self._service_error(err) from None
+
+    async def _play_factory(self, call: ServiceCall) -> None:
+        client = self._client()
+        entity_id = call.data[ATTR_ENTITY_ID]
+        target = self._target(entity_id)
+        try:
+            scenes = await client.factory_scenes(*target)
+            matches = [scene for scene in scenes if scene.name == call.data["scene"]]
+            if len(matches) != 1:
+                raise HomeAssistantError(
+                    "The requested factory scene is absent or ambiguous on this light."
+                )
+            await self._confirm_target(client, entity_id, target)
+            await client.activate_factory_scene(*target, matches[0])
         except PlatformError as err:
             raise self._service_error(err) from None
 

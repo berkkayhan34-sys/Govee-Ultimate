@@ -8,6 +8,7 @@ from uuid import UUID
 
 from core.platform_api import (
     DiyScene,
+    FactoryScene,
     InvalidKey,
     PlatformCatalogue,
     PlatformError,
@@ -140,6 +141,67 @@ class PlatformCatalogueTests(unittest.IsolatedAsyncioTestCase):
 
 
 class CloudFeaturesTests(unittest.IsolatedAsyncioTestCase):
+    async def test_factory_scene_reuses_the_advertised_pair_without_speed_override(
+        self,
+    ):
+        now = 0
+        calls = []
+
+        async def request(method, path, body):
+            calls.append((method, path, body["payload"]))
+            response = {"requestId": body["requestId"], "code": 200}
+            if path == "/router/api/v1/device/scenes":
+                response["payload"] = {
+                    "sku": "H60A6",
+                    "device": DEVICE,
+                    "capabilities": [
+                        {
+                            "type": "devices.capabilities.dynamic_scene",
+                            "instance": "lightScene",
+                            "parameters": {
+                                "dataType": "ENUM",
+                                "options": [
+                                    {
+                                        "name": "Rainbow",
+                                        "value": {"id": 3858, "paramId": 4285},
+                                    },
+                                    {
+                                        "name": "Invalid",
+                                        "value": {"id": True, "paramId": 4285},
+                                    },
+                                ],
+                            },
+                        }
+                    ],
+                }
+            return 200, response
+
+        catalogue = PlatformCatalogue(request, clock=lambda: now)
+        scenes = await catalogue.factory_scenes("H60A6", DEVICE)
+        assert scenes == (FactoryScene("Rainbow", 3858, 4285),)
+        now = 2
+        await catalogue.activate_factory_scene("H60A6", DEVICE, scenes[0])
+        assert calls == [
+            (
+                "POST",
+                "/router/api/v1/device/scenes",
+                {"sku": "H60A6", "device": DEVICE},
+            ),
+            (
+                "POST",
+                "/router/api/v1/device/control",
+                {
+                    "sku": "H60A6",
+                    "device": DEVICE,
+                    "capability": {
+                        "type": "devices.capabilities.dynamic_scene",
+                        "instance": "lightScene",
+                        "value": {"id": 3858, "paramId": 4285},
+                    },
+                },
+            ),
+        ]
+
     async def test_control_payloads_for_snapshot_and_music(self):
         sent = []
 

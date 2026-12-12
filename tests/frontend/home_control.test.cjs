@@ -35,13 +35,14 @@ function element() {
   };
 }
 
-function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segments, segmentState, music } = {}) {
+function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segments, segmentState, music, factory = false } = {}) {
   const pages = {};
   const calls = [];
   const opened = [];
   const secondId = "light.second";
   const fixtureStates = { ...states, [secondId]: { friendly_name: "Second", brightness: 180 } };
   const services = { play_effect: {} };
+  if (factory) services.play_factory_scene = {};
   const requests = [];
   const preferences = new Map();
   const messages = [];
@@ -172,18 +173,23 @@ test("the brightness slider cannot wake a light that goes off after opening", ()
   assert.deepEqual(calls, []);
 });
 
-test("scene and preview call only the selected fixture", () => {
-  const { pages, calls } = load();
-  const rows = render(pages["gv-scenes"], mainId);
-  assert.deepEqual(rows.map(({ name }) => name), ["Scene: Ocean", "gv_preview"]);
-  rows.forEach(({ options }) => options.tap());
+test("native scene menus keep the software preview out of the scene path", () => {
+  const { pages, calls, opened } = load({ factory: true });
+  const [item] = render(pages["gv-scenes"], mainId);
+  assert.equal(item.children[0].name, "gv_ocean");
+  item.children[0].options.tap();
+  item.children[1].click();
+  const key = mainId + "~Scene%3A%20Ocean";
+  assert.deepEqual(opened, ["gv-scene-detail:" + key]);
+  const detail = render(pages["gv-scene-detail"], key);
+  assert.deepEqual(detail.slice(1).map(({ name }) => name), ["gv_play_native", "gv_factory_scene"]);
+  detail[2].options.tap();
   assert.deepEqual(calls, [
     ["light", "turn_on", { entity_id: mainId, effect: "Scene: Ocean" }],
-    ["govee_ultimate", "play_effect", {
-      entity_id: mainId, confirm: true, frames_per_second: 5,
-      arm_delay_ms: 250, duration: 3,
-    }],
+    ["govee_ultimate", "play_factory_scene", { entity_id: mainId, scene: "Ocean", confirm: true }],
   ]);
+  assert.equal(render(pages["gv-scene-detail"], mainId + "~%ZZ")[0].textContent, "gv_empty_scenes");
+  assert.equal(render(pages["gv-scene-detail"], mainId + "~Scene%3A%20Unknown")[0].textContent, "gv_empty_scenes");
 });
 
 test("off and foreign lights cannot receive the preview", () => {
@@ -203,15 +209,15 @@ test("category filters use advertised scene keys and leave unknown scenes reacha
   await Promise.resolve();
   const [filters, grid] = library.children;
   assert.deepEqual(filters.children.map((button) => button.textContent), ["gv_natural", "gv_festival", "gv_other"]);
-  assert.equal(grid.children[0].name, "gv_ocean");
+  assert.equal(grid.children[0].children[0].name, "gv_ocean");
   const [natural, festival, other] = filters.children;
   assert.equal(natural["aria-pressed"], "true");
   festival.click();
   assert.equal(natural["aria-pressed"], "false");
   assert.equal(festival["aria-pressed"], "true");
-  grid.children[0].options.tap();
+  grid.children[0].children[0].options.tap();
   other.click();
-  assert.equal(grid.children[0].name, "Fallback");
+  assert.equal(grid.children[0].children[0].name, "Fallback");
   assert.deepEqual(requests, [["govee_ultimate", "list_local_scenes", mainId]]);
   assert.deepEqual(calls, [["light", "turn_on", { entity_id: mainId, effect: "Scene: Halloween" }]]);
 });

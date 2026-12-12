@@ -7,6 +7,7 @@
   const mainPage = "gv-home";
   const devicePage = "gv-device";
   const scenePage = "gv-scenes";
+  const sceneDetailPage = "gv-scene-detail";
   const diyPage = "gv-diy";
   const segmentPage = "gv-segments";
   const effectPage = "gv-effects";
@@ -20,6 +21,11 @@
     gv_device: "Light",
     gv_brightness: "Brightness",
     gv_scenes: "Scenes",
+    gv_scene_detail: "Scene details",
+    gv_play_native: "Play scene",
+    gv_factory_scene: "Play the original Govee preset",
+    gv_factory_confirm: "Apply Govee’s original preset to this light?",
+    gv_rainbow: "Rainbow",
     gv_diy: "DIY scenes",
     gv_segments: "Ring segments",
     gv_segment: "Segment",
@@ -69,7 +75,6 @@
     gv_diy_error: "Could not load DIY scenes. Check the Govee Platform API key in Home Assistant.",
     gv_diy_confirm: "Play this DIY scene on the selected light?",
     gv_preview: "Preview moving point",
-    gv_preview_confirm: "Run a three-second preview on this light?",
     gv_empty: "No supported lights found.",
     gv_empty_scenes: "This light has no scene catalogue.",
     gv_categories_unavailable: "Scene categories are unavailable.",
@@ -82,6 +87,11 @@
     gv_device: "Işık",
     gv_brightness: "Parlaklık",
     gv_scenes: "Sahneler",
+    gv_scene_detail: "Sahne ayrıntıları",
+    gv_play_native: "Sahneyi oynat",
+    gv_factory_scene: "Govee’nin orijinal sahnesini oynat",
+    gv_factory_confirm: "Govee’nin orijinal sahnesi bu ışığa uygulansın mı?",
+    gv_rainbow: "Gökkuşağı",
     gv_diy: "DIY sahneleri",
     gv_segments: "Halka segmentleri",
     gv_segment: "Segment",
@@ -131,7 +141,6 @@
     gv_diy_error: "DIY sahneleri yüklenemedi. Home Assistant'taki Govee Platform API anahtarını kontrol et.",
     gv_diy_confirm: "DIY sahnesi seçili ışıkta oynatılsın mı?",
     gv_preview: "Hareketli noktayı önizle",
-    gv_preview_confirm: "Bu ışıkta üç saniyelik önizleme başlatılsın mı?",
     gv_empty: "Desteklenen ışık bulunamadı.",
     gv_empty_scenes: "Bu ışığın sahne kataloğu yok.",
     gv_categories_unavailable: "Sahne kategorileri yüklenemedi.",
@@ -148,6 +157,8 @@
     }
     .gv-scene-filters button[aria-pressed="true"] { font-weight: bold; box-shadow: inset 0 -3px currentColor; }
     .gv-scene-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .5rem; }
+    .gv-scene-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .25rem; }
+    .gv-scene-item > button { min-width: 2.75rem; }
     .gv-ring { position: relative; width: min(100%, 19rem); aspect-ratio: 1; margin: .5rem auto 1rem; }
     .gv-ring button {
       position: absolute; transform: translate(-50%, -50%);
@@ -339,14 +350,30 @@
     return row;
   }
 
+  function playNativeScene(id, effect) {
+    if (owns(id) && scenes(id).includes(effect)) {
+      HC.call("light", "turn_on", { entity_id: id, effect });
+    }
+  }
+
+  function sceneLabel(effect, fallback) {
+    if (effect === "Scene: Ocean") return HC.t("gv_ocean");
+    if (effect === "Scene: Rainbow") return HC.t("gv_rainbow");
+    return fallback;
+  }
+
   function sceneRow(id, effect, name) {
-    return actionRow(name, {
-      tap: () => {
-        if (owns(id) && scenes(id).includes(effect)) {
-          HC.call("light", "turn_on", { entity_id: id, effect });
-        }
-      },
+    const item = document.createElement("div");
+    item.className = "gv-scene-item";
+    item.appendChild(actionRow(name, { tap: () => playNativeScene(id, effect) }));
+    const details = controlButton("…", () => {
+      if (owns(id) && scenes(id).includes(effect)) {
+        HC.open(sceneDetailPage + ":" + id + "~" + encodeURIComponent(effect), true);
+      }
     });
+    details.setAttribute("aria-label", HC.t("gv_scene_detail") + " · " + name);
+    item.appendChild(details);
+    return item;
   }
 
   function renderCategories(body, id, effects, entries) {
@@ -359,7 +386,7 @@
     for (const effect of effects) {
       const item = metadata.get(effect);
       const category = item?.category ?? "";
-      const name = effect === "Scene: Ocean" ? HC.t("gv_ocean") : item?.name ?? effect.slice(7);
+      const name = sceneLabel(effect, item?.name ?? effect.slice(7));
       if (!groups.has(category)) groups.set(category, []);
       groups.get(category).push([effect, name]);
     }
@@ -447,7 +474,7 @@
     if (!availableScenes.length) addText(body, HC.t("gv_empty_scenes"));
     if (availableScenes.length && isH60A6Main(id) && hasService("list_local_scenes")) {
       const library = document.createElement("div");
-      for (const effect of availableScenes) library.appendChild(sceneRow(id, effect, effect));
+      for (const effect of availableScenes) library.appendChild(sceneRow(id, effect, sceneLabel(effect, effect)));
       body.appendChild(library);
       HC.serviceResponse(domain, "list_local_scenes", { entity_id: id }).then((result) => {
         if (library.isConnected) renderCategories(library, id, availableScenes, result?.scenes);
@@ -455,11 +482,40 @@
         if (library.isConnected) addText(library, HC.t("gv_categories_unavailable"));
       });
     } else {
-      for (const effect of availableScenes) body.appendChild(sceneRow(id, effect, effect));
+      for (const effect of availableScenes) body.appendChild(sceneRow(id, effect, sceneLabel(effect, effect)));
     }
-    if (isH60A6Main(id) && HC.isOn(id) && hasService("play_effect")) {
-      body.appendChild(actionRow(HC.t("gv_preview"), {
-        tap: () => preview(id, 5, 3, "gv_preview_confirm"),
+  });
+
+  HC.registerPage(sceneDetailPage, "gv_scene_detail", "lights", (body, key) => {
+    const separator = typeof key === "string" ? key.indexOf("~") : -1;
+    const id = separator > 0 ? key.slice(0, separator) : "";
+    if (!id || !owns(id)) {
+      addText(body, HC.t("gv_empty_scenes"));
+      return;
+    }
+    let effect;
+    try {
+      effect = decodeURIComponent(key.slice(separator + 1));
+    } catch {
+      addText(body, HC.t("gv_empty_scenes"));
+      return;
+    }
+    if (!scenes(id).includes(effect)) {
+      addText(body, HC.t("gv_empty_scenes"));
+      return;
+    }
+    const name = effect.slice(7);
+    addText(body, sceneLabel(effect, name));
+    body.appendChild(actionRow(HC.t("gv_play_native"), {
+      tap: () => playNativeScene(id, effect),
+    }));
+    if (hasService("play_factory_scene")) {
+      body.appendChild(actionRow(HC.t("gv_factory_scene"), {
+        tap: () => HC.confirm(HC.t("gv_factory_confirm"), () => {
+          if (owns(id) && scenes(id).includes(effect) && hasService("play_factory_scene")) {
+            HC.call(domain, "play_factory_scene", { entity_id: id, scene: name, confirm: true });
+          }
+        }),
       }));
     }
   });
