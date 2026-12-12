@@ -148,7 +148,11 @@ single request addressed to those indices on the selected light. The
 music page loaded the selected strip's capabilities and sent the
 advertised mode and settings to that strip. The effects page defaults
 to five frames per second and three seconds. Frontend tests reject an
-out-of-range effect rate and music sensitivity. The concentric center
+out-of-range effect rate and music sensitivity, exercise browser-only
+preset saving, and verify that a custom two-color palette and logical
+segment order reach the selected-light action. The service integration
+test verifies the same parameters reach the player and that invalid
+RGB values are rejected before the player runs. The concentric center
 layout, optical segment order and controls beyond the verified ring
 command are still pending.
 

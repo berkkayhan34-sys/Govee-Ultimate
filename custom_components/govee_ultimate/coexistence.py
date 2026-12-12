@@ -4,6 +4,7 @@
 import asyncio
 import base64
 from binascii import Error as Base64Error
+from dataclasses import replace
 from pathlib import Path
 
 import voluptuous as vol
@@ -59,6 +60,10 @@ _EFFECT_SCHEMA = vol.Schema(
     {
         **_TARGET,
         vol.Optional("frames_per_second"): vol.All(int, vol.Range(min=1, max=12)),
+        vol.Optional("palette"): vol.All(
+            [vol.All([_CHANNEL], vol.Length(min=3, max=3))], vol.Length(min=1, max=5)
+        ),
+        vol.Optional("clockwise"): bool,
         vol.Required("arm_delay_ms"): vol.All(int, vol.Range(min=80, max=2000)),
         vol.Required("duration"): vol.All(int, vol.Range(min=1, max=30)),
     }
@@ -358,6 +363,13 @@ class CoexistenceActions:
         timer = None
         try:
             effect = await self.hass.async_add_executor_job(_load_ring_effect)
+            effect = replace(
+                effect,
+                palette=tuple((r, g, b) for r, g, b in call.data["palette"])
+                if "palette" in call.data
+                else effect.palette,
+                clockwise=call.data.get("clockwise", effect.clockwise),
+            )
             before = None
             async with asyncio.timeout(12):
                 for _ in range(3):

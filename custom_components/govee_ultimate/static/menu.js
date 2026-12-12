@@ -30,6 +30,14 @@
     gv_effects: "Effects",
     gv_effect_rate: "Frames per second",
     gv_effect_duration: "Duration (seconds)",
+    gv_direction: "Segment order",
+    gv_forward: "Ascending",
+    gv_reverse: "Descending",
+    gv_first_color: "First color",
+    gv_second_color: "Second color",
+    gv_save_preset: "Save on this browser",
+    gv_preset_saved: "Preview settings saved.",
+    gv_preset_save_failed: "Preview settings could not be saved.",
     gv_preview_custom_confirm: "Preview the moving point on the selected light?",
     gv_music: "Music",
     gv_music_mode: "Mode",
@@ -77,6 +85,14 @@
     gv_effects: "Efektler",
     gv_effect_rate: "Saniyedeki kare",
     gv_effect_duration: "Süre (saniye)",
+    gv_direction: "Segment sırası",
+    gv_forward: "Artan",
+    gv_reverse: "Azalan",
+    gv_first_color: "İlk renk",
+    gv_second_color: "İkinci renk",
+    gv_save_preset: "Bu tarayıcıya kaydet",
+    gv_preset_saved: "Önizleme ayarları kaydedildi.",
+    gv_preset_save_failed: "Önizleme ayarları kaydedilemedi.",
     gv_preview_custom_confirm: "Hareketli nokta seçili ışıkta önizlensin mi?",
     gv_music: "Müzik",
     gv_music_mode: "Mod",
@@ -196,16 +212,20 @@
     return select;
   }
 
-  function colorInput(body) {
+  function colorInput(body, key = "gv_color", value = "#ffffff") {
     const input = document.createElement("input");
     input.type = "color";
-    input.value = "#ffffff";
-    addControl(body, "gv_color", input);
+    input.value = value;
+    addControl(body, key, input);
     return input;
   }
 
   function colorValue(input) {
     return /^#[\da-f]{6}$/i.test(input.value) ? parseInt(input.value.slice(1), 16) : null;
+  }
+
+  function rgbChannels(value) {
+    return [value >> 16, (value >> 8) & 255, value & 255];
   }
 
   function numberInput(body, key, min, max, value) {
@@ -220,12 +240,12 @@
     return input;
   }
 
-  function preview(id, rate, duration, message) {
+  function preview(id, rate, duration, message, appearance = {}) {
     HC.confirm(HC.t(message), () => {
       if (isH60A6Main(id) && HC.isOn(id) && hasService("play_effect")) {
         HC.call(domain, "play_effect", {
           entity_id: id, confirm: true, frames_per_second: rate,
-          arm_delay_ms: 250, duration,
+          arm_delay_ms: 250, duration, ...appearance,
         });
       }
     });
@@ -437,7 +457,7 @@
       const value = colorValue(color);
       if (!available() || !selected.size || value === null) return;
       const segments = [...selected].sort((a, b) => a - b);
-      const rgb = [value >> 16, (value >> 8) & 255, value & 255];
+      const rgb = rgbChannels(value);
       HC.confirm(HC.t("gv_segment_confirm"), () => {
         if (available()) HC.call(domain, "set_segments", {
           entity_id: id, segments, rgb_color: rgb, confirm: true,
@@ -469,13 +489,43 @@
       addText(body, HC.t("gv_unavailable"));
       return;
     }
-    const rate = numberInput(body, "gv_effect_rate", 1, 5, 5);
-    const duration = numberInput(body, "gv_effect_duration", 1, 15, 3);
+    const key = "gv-effect-v1:" + id;
+    const saved = HC.ui?.deviceGet?.(key, null);
+    const rate = numberInput(body, "gv_effect_rate", 1, 5,
+      Number.isInteger(saved?.rate) && saved.rate >= 1 && saved.rate <= 5 ? saved.rate : 5);
+    const duration = numberInput(body, "gv_effect_duration", 1, 15,
+      Number.isInteger(saved?.duration) && saved.duration >= 1 && saved.duration <= 15 ? saved.duration : 3);
+    const orders = [[1, HC.t("gv_forward")], [0, HC.t("gv_reverse")]];
+    const direction = selectInput(body, "gv_direction", orders);
+    if (saved?.clockwise === false) direction.value = 0;
+    const first = colorInput(body, "gv_first_color",
+      typeof saved?.first === "string" && /^#[\da-f]{6}$/i.test(saved.first) ? saved.first : "#400000");
+    const second = colorInput(body, "gv_second_color",
+      typeof saved?.second === "string" && /^#[\da-f]{6}$/i.test(saved.second) ? saved.second : "#002040");
+    function read() {
+      if (!rate.reportValidity() || !duration.reportValidity() ||
+          colorValue(first) === null || colorValue(second) === null) return null;
+      return { rate: Number(rate.value), duration: Number(duration.value),
+        clockwise: Number(direction.value) === 1, first: first.value, second: second.value };
+    }
     body.appendChild(controlButton("gv_preview", () => {
-      if (rate.reportValidity() && duration.reportValidity()) {
-        preview(id, Number(rate.value), Number(duration.value), "gv_preview_custom_confirm");
-      }
+      const draft = read();
+      if (!draft) return;
+      preview(id, draft.rate, draft.duration, "gv_preview_custom_confirm", {
+        clockwise: draft.clockwise,
+        palette: [colorValue(first), colorValue(second)].map(rgbChannels),
+      });
     }));
+    if (HC.ui?.deviceSet && HC.ui?.deviceGet) {
+      body.appendChild(controlButton("gv_save_preset", () => {
+        const draft = read();
+        if (!draft) return;
+        HC.ui.deviceSet(key, draft);
+        const stored = HC.ui.deviceGet(key, null);
+        const matched = stored && Object.keys(draft).every((field) => stored[field] === draft[field]);
+        HC.toast(HC.t(matched ? "gv_preset_saved" : "gv_preset_save_failed"));
+      }));
+    }
   });
 
   function renderMusicControls(body, id, response) {

@@ -93,6 +93,58 @@ async def test_local_scene_metadata_excludes_transport_data(hass: HomeAssistant)
         )
 
 
+async def test_preview_uses_explicit_palette_and_direction(
+    hass: HomeAssistant, monkeypatch
+):
+    await _setup(hass)
+    entry = MockConfigEntry(domain=H60A6_PROVIDER, data={"sku": "H60A6"})
+    entry.add_to_hass(hass)
+    entry._async_set_state(hass, ConfigEntryState.LOADED, None)
+    entity = er.async_get(hass).async_get_or_create(
+        "light", H60A6_PROVIDER, f"{entry.entry_id}_main", config_entry=entry
+    )
+    hass.states.async_set(entity.entity_id, "on", {"color_mode": "rgb"})
+    client = SimpleNamespace(
+        ble_enabled=True,
+        async_get_ble_status=AsyncMock(
+            return_value=SimpleNamespace(
+                is_on=True,
+                scene_code=None,
+                color_temp_kelvin=0,
+                ring_segments=[(100, (0, 0, 0))] * 12,
+            )
+        ),
+        ble=SimpleNamespace(async_send_packets=AsyncMock()),
+    )
+    hass.data[H60A6_PROVIDER] = {
+        "coordinators": {entry.entry_id: SimpleNamespace(client=client)}
+    }
+    player = AsyncMock(return_value=0)
+    monkeypatch.setattr(
+        "custom_components.govee_ultimate.coexistence.play_ring", player
+    )
+    data = {
+        "entity_id": entity.entity_id,
+        "confirm": True,
+        "duration": 3,
+        "arm_delay_ms": 250,
+        "clockwise": False,
+        "palette": [[16, 32, 48]],
+    }
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN,
+            PLAY_EFFECT,
+            {**data, "palette": [[256, 32, 48]]},
+            blocking=True,
+        )
+    player.assert_not_awaited()
+    await hass.services.async_call(DOMAIN, PLAY_EFFECT, data, blocking=True)
+    effect = player.await_args.args[4]
+    assert effect.clockwise is False
+    assert effect.palette == ((16, 32, 48),)
+
+
 async def test_light_action_requires_confirmation_and_resolves_provider(
     hass: HomeAssistant, monkeypatch
 ):

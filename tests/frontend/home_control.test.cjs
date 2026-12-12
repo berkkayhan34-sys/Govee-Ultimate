@@ -40,6 +40,8 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
   const fixtureStates = { ...states, [secondId]: { friendly_name: "Second", brightness: 180 } };
   const services = { play_effect: {} };
   const requests = [];
+  const preferences = new Map();
+  const messages = [];
   if (catalogue) {
     services.list_local_scenes = {};
     fixtureStates[mainId] = {
@@ -68,6 +70,7 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
     t: (key) => key,
     addStrings() {},
     addStyles() {},
+    toast: (message) => messages.push(message),
     registerSettings() {},
     registerPage(key, title, icon, build) { pages[key] = build; },
     row(icon, name, options) {
@@ -79,6 +82,8 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
     },
     open: (key) => opened.push(key),
     ui: {
+      deviceGet: (key, fallback) => preferences.get(key) ?? fallback,
+      deviceSet: (key, value) => preferences.set(key, value),
       sliderRow(options) {
         const row = HC.row(options.icon, options.name, options);
         row.refresh = () => { options.inert(); options.get(); };
@@ -98,7 +103,7 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
     window: { HomeControl: HC },
     document: { createElement: element },
   });
-  return { pages, calls, opened, on, requests };
+  return { pages, calls, opened, on, requests, messages };
 }
 
 function render(page, id) {
@@ -226,16 +231,26 @@ test("the ring editor applies one color to exactly the selected H60A6 segments",
 });
 
 test("effects limit previews to the qualified rate and selected light", () => {
-  const { pages, calls } = load();
-  const [rate, duration, play] = render(pages["gv-effects"], mainId);
+  const { pages, calls, messages } = load();
+  const [rate, duration, direction, first, second, play, save] = render(pages["gv-effects"], mainId);
   rate.children[0].value = 12;
   play.click();
   assert.deepEqual(calls, []);
   rate.children[0].value = 4;
   duration.children[0].value = 6;
+  direction.children[0].value = 0;
+  first.children[0].value = "#102030";
+  second.children[0].value = "#405060";
+  save.click();
+  assert.deepEqual(messages, ["gv_preset_saved"]);
+  assert.deepEqual(calls, []);
+  const restored = render(pages["gv-effects"], mainId);
+  assert.deepEqual(restored.slice(0, 5).map((label) => label.children[0].value),
+    [4, 6, 0, "#102030", "#405060"]);
   play.click();
   assert.deepEqual(calls, [["govee_ultimate", "play_effect", {
     entity_id: mainId, confirm: true, frames_per_second: 4, arm_delay_ms: 250, duration: 6,
+    clockwise: false, palette: [[16, 32, 48], [64, 80, 96]],
   }]]);
 });
 
