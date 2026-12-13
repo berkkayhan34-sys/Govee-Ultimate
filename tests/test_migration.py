@@ -193,6 +193,22 @@ async def test_migration_adopts_only_the_prepared_online_fixture(
         with pytest.raises(HomeAssistantError, match="disable and unload"):
             await action(ADOPT, retire_disabled_legacy=True)
         hass.states.async_set(original, "unavailable")
+        original_row_id = registry.async_get(original).id
+        update = registry.async_update_entity
+
+        def reject_one_transfer(entity_id, **changes):
+            if entity_id == target and changes.get("new_entity_id") == original:
+                raise ValueError("fixture registry rejected the rename")
+            return update(entity_id, **changes)
+
+        with monkeypatch.context() as transaction:
+            transaction.setattr(registry, "async_update_entity", reject_one_transfer)
+            with pytest.raises(HomeAssistantError, match="legacy record was restored"):
+                await action(ADOPT, retire_disabled_legacy=True)
+        await hass.async_block_till_done()
+        assert registry.async_get(original).id == original_row_id
+        assert registry.async_get(original).platform == "govee_lights"
+        assert registry.async_get(target).platform == DOMAIN
     else:
         registry.async_remove(original)
         await hass.async_block_till_done()
