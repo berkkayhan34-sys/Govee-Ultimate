@@ -49,6 +49,25 @@ stops on a main-light state change and verifies the restored segment
 values when the light was not changed externally. It does not send power
 commands. The provider still owns the light state.
 
+## Capability discovery
+
+Send `{ "type": "govee_ultimate/capabilities" }` over the authenticated
+Home Assistant WebSocket. Version 1 lists loaded Ultimate hubs and their
+readable lights by entity ID. Dashboard clients may use `modules`, color
+support, white ranges, scene categories and the H60A6 logical zone layout
+to decide which controls to present. Main lights and zone entities are
+filtered separately by Home Assistant read permission. Non-admin users
+receive hubs only when they can read at least one of its lights. Cloud
+configuration flags describe whether the calling administrator can use
+the optional account actions. They do not include the key or account data.
+
+The command reads existing Home Assistant state and the loaded Bluetooth
+provider's catalogue. It does not poll the network, send light commands or
+request cloud data. A null transport means the active route is unverified.
+A zero frame-rate maximum means no maximum has been verified. Empty
+music modes mean none are available from this cached response. The
+separate administrator action queries the current Platform API catalogue.
+
 ## Home Control v1
 
 Home Control discovers Govee Ultimate through its declarative

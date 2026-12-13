@@ -32,6 +32,8 @@ Ultimate → Configure** to enter a Govee Platform API key. The optional
 The `govee_ultimate.cloud_capabilities` action lists snapshots and music modes. Use
 `play_cloud_snapshot` or `play_cloud_music` to start an advertised feature.
 
+Dashboard authors can use the authenticated [capabilities command](docs/architecture.md#capability-discovery).
+
 See the [roadmap](docs/roadmap.md) for implementation and hardware acceptance.
 For an existing installation, see the [migration preview and pilot](docs/manual/migration.md).
 

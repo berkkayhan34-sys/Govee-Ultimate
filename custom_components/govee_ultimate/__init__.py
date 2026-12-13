@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.typing import ConfigType
 
+from .capabilities import register_capabilities
 from .const import DOMAIN
 from .migration import ACTION as MIGRATION_PREVIEW
 from .migration import register_preview
@@ -42,7 +43,8 @@ class MenuView(HomeAssistantView):
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Serve the Home Control v1 menu script for this Core process."""
+    """Register the capability query and serve the Home Control menu."""
+    register_capabilities(hass)
     if (http := getattr(hass, "http", None)) is not None:
         http.register_view(MenuView)
     return True

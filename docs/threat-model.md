@@ -60,6 +60,14 @@ Factory playback uses the same checks and sends only the two IDs for one
 exact catalogue match. An invalid credential creates a redacted repair issue. The write is not
 retried automatically. The read and write share the same account pace.
 
+## WebSocket capability discovery
+
+The authenticated command filters main and zone entity IDs using Home
+Assistant read permissions. It reads cached state and metadata only.
+Responses omit network addresses, device fingerprints, authentication
+material and private cloud catalogue contents. Account configuration
+flags are visible only to administrators.
+
 ## Migration preview
 
 Only a Home Assistant administrator can request the report. It reads the

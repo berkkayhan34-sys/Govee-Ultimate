@@ -259,7 +259,7 @@ class CoexistenceActions:
         finally:
             self._release(entity_id)
 
-    def _ble_client(self, entry: ConfigEntry):
+    def bluetooth_client(self, entry: ConfigEntry):
         # This interface is the same provider used for zone writes. A missing
         # status or write method makes the preview unavailable, never LAN fallback.
         client = getattr(self._coordinator(entry), "client", None)
@@ -296,7 +296,7 @@ class CoexistenceActions:
     async def _get_segment_state(self, call: ServiceCall) -> dict:
         entity_id = call.data[ATTR_ENTITY_ID]
         entry = self._target(entity_id)
-        client = self._ble_client(entry)
+        client = self.bluetooth_client(entry)
         if not self.hass.states.is_state(entity_id, STATE_ON):
             raise HomeAssistantError("Turn on the H60A6 to read its segments.")
         self._reserve(entity_id)
@@ -334,7 +334,7 @@ class CoexistenceActions:
     async def _apply_ring_design(self, call: ServiceCall) -> dict[str, int]:
         entity_id = call.data[ATTR_ENTITY_ID]
         entry = self._target(entity_id)
-        client = self._ble_client(entry)
+        client = self.bluetooth_client(entry)
         if not self.hass.states.is_state(entity_id, STATE_ON):
             raise HomeAssistantError(
                 "Turn on the H60A6 before applying its ring design."
@@ -358,7 +358,7 @@ class CoexistenceActions:
                 if (
                     stop.is_set()
                     or self._target(entity_id) is not entry
-                    or self._ble_client(entry) is not client
+                    or self.bluetooth_client(entry) is not client
                     or not self.hass.states.is_state(entity_id, STATE_ON)
                 ):
                     raise HomeAssistantError(
@@ -434,6 +434,10 @@ class CoexistenceActions:
         self, call: ServiceCall
     ) -> dict[str, list[dict[str, str]]]:
         entry = self._target(call.data[ATTR_ENTITY_ID])
+        return {"scenes": self.local_scene_metadata(entry)}
+
+    def local_scene_metadata(self, entry: ConfigEntry) -> list[dict[str, str]]:
+        """Describe the local catalogue without exposing commands or device identifiers."""
         catalogue = getattr(self._coordinator(entry), "scenes", {})
         metadata = []
         for effect, scene in catalogue.items():
@@ -448,12 +452,12 @@ class CoexistenceActions:
                 and 1 <= len(category) <= 128
             ):
                 metadata.append({"effect": effect, "name": name, "category": category})
-        return {"scenes": metadata}
+        return metadata
 
     async def _set_segments(self, call: ServiceCall) -> None:
         entity_id = call.data[ATTR_ENTITY_ID]
         entry = self._target(entity_id)
-        client = self._ble_client(entry)
+        client = self.bluetooth_client(entry)
         if not self.hass.states.is_state(entity_id, STATE_ON):
             raise HomeAssistantError(
                 "Turn on the H60A6 before changing its ring segments."
@@ -497,7 +501,7 @@ class CoexistenceActions:
     async def _play_local_scene(self, call: ServiceCall) -> None:
         entity_id = call.data[ATTR_ENTITY_ID]
         entry = self._target(entity_id)
-        client = self._ble_client(entry)
+        client = self.bluetooth_client(entry)
         coordinator = self._coordinator(entry)
         scene = getattr(coordinator, "scenes", {}).get(call.data["scene"])
         payload = getattr(scene, "scene_param", None)
@@ -549,7 +553,7 @@ class CoexistenceActions:
             raise HomeAssistantError(
                 "The Bluetooth preview requires a powered-on H60A6 in RGB mode."
             )
-        client = self._ble_client(entry)
+        client = self.bluetooth_client(entry)
 
         stop, _ = self._reserve(entity_id)
         changed = False
@@ -641,7 +645,7 @@ class CoexistenceActions:
             finally:
                 if started_writing and not changed:
                     async with asyncio.timeout(12):
-                        if client is not self._ble_client(self._target(entity_id)):
+                        if client is not self.bluetooth_client(self._target(entity_id)):
                             raise HomeAssistantError(
                                 "The Bluetooth fixture changed during preview."
                             )

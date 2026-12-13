@@ -296,6 +296,13 @@ polling. The qualified preset stays at 5 fps. The follow-up took about
 12 seconds. The temporary integration and startup package were removed.
 The Home Assistant configuration check passed and Core served HTTP 200.
 
+## Capability discovery
+
+The Home Assistant suite opens an authenticated WebSocket, queries the
+versioned response, and checks it again after the hub unloads. It also
+checks that a restricted reader sees only permitted lights and zones,
+and that capability discovery performs no radio reads or writes.
+
 ## H60A6 ring design
 
 The frontend suite checks gradient interpolation, mirroring and saving
