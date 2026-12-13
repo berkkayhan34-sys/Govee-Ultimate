@@ -59,16 +59,21 @@ The entity ID alone cannot preserve behavior for unsupported attributes.
    `govee_ultimate.migration_prepare` with its exact `legacy_entity_id` and
    `confirm: true`. A new preparation replaces the previous single-light
    plan. The plan survives a Home Assistant reload.
-3. During the supervised cutover, release the old provider's LAN listener,
-   remove the selected old light entity and wait for Ultimate to discover
-   the verified replacement. The actions do not disable integrations or
-   remove entities. If the old provider controls other lights, plan that
+3. During the supervised cutover, disable the old provider's applicable
+   config entries, release its LAN listener, and wait for Ultimate to
+   discover the verified replacement. If the old provider controls other lights, plan that
    interruption and keep their registry entries until each cutover.
 4. Run `govee_ultimate.migration_adopt` with the same `legacy_entity_id`
-   and `confirm: true`. The action refuses an occupied ID, a missing
-   replacement or competing claims. A repeat of a successful adoption
+   and `confirm: true`. If the old registry row is still present, set
+   `retire_disabled_legacy: true`. This only applies to the exact row
+   stored by the preparation, after its config entry is disabled and
+   unloaded. Home Assistant keeps the retired record for recovery.
+   The action refuses a missing replacement, an active old light or
+   competing claims. A repeat of a successful adoption
    reports the ID is already adopted. The private plan contains only the
-   selected entity ID, model and LAN identity. It contains no credentials.
+   selected entity ID, model, LAN identity and Home Assistant registry IDs.
+   It contains no credentials. Prepare again if the plan was saved before
+   registry IDs were added.
 5. Verify the new entity under its original ID. Exercise its links from
    dashboards, scripts and Home Control scenes before preparing the next
    light. Device IDs may differ even though the entity ID is preserved.

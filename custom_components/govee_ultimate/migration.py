@@ -7,7 +7,7 @@ from collections.abc import Mapping
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
@@ -40,6 +40,8 @@ _RECORD = vol.Schema(
         vol.Required("entity_id"): cv.entity_id,
         vol.Required("sku"): vol.Match(SKU.pattern + r"\Z"),
         vol.Required("identity"): vol.Match(DEVICE_ID.pattern + r"\Z"),
+        vol.Optional("legacy_entry_id"): cv.string,
+        vol.Optional("legacy_registry_id"): cv.string,
     }
 )
 
@@ -82,7 +84,13 @@ def register_migration(
                 session.discovery.sku != sku for session in sessions
             ):
                 raise HomeAssistantError("The local identity or model is ambiguous.")
-            record = {"entity_id": legacy_id, "sku": sku, "identity": fingerprint}
+            record = {
+                "entity_id": legacy_id,
+                "sku": sku,
+                "identity": fingerprint,
+                "legacy_entry_id": legacy.config_entry_id,
+                "legacy_registry_id": legacy.id,
+            }
             try:
                 stored = await store.async_load()
                 if stored is not None:
@@ -122,15 +130,19 @@ def register_migration(
                     "An unambiguous, online Ultimate replacement is required."
                 )
             (replacement,) = targets
-            if _legacy_claims(hass, identity):
+            claims = _legacy_claims(hass, identity)
+            retire = call.data.get("retire_disabled_legacy", False)
+            if claims and (not retire or any(claim != legacy_id for claim in claims)):
                 raise HomeAssistantError(
                     "Remove the old light entity before adopting its ID."
                 )
             if replacement == legacy_id:
                 return {"entity_id": legacy_id, "status": "already_adopted"}
-            if registry.async_is_registered(
-                legacy_id
-            ) or not hass.states.async_available(legacy_id):
+            legacy = registry.async_get(legacy_id)
+            if legacy is not None and retire:
+                _retire_and_adopt(hass, registry, legacy, replacement, record)
+                return {"entity_id": legacy_id, "status": "adopted"}
+            if legacy is not None or not hass.states.async_available(legacy_id):
                 raise HomeAssistantError("The old entity ID is still in use.")
             try:
                 registry.async_update_entity(replacement, new_entity_id=legacy_id)
@@ -149,9 +161,63 @@ def register_migration(
             DOMAIN,
             action,
             handler,
-            schema=_CONFIRMED_ID,
+            schema=(
+                _CONFIRMED_ID.extend({vol.Optional("retire_disabled_legacy"): bool})
+                if action == ADOPT
+                else _CONFIRMED_ID
+            ),
             supports_response=SupportsResponse.ONLY,
         )
+
+
+def _retire_and_adopt(
+    hass: HomeAssistant,
+    registry: er.EntityRegistry,
+    legacy: er.RegistryEntry,
+    replacement: str,
+    record: dict,
+) -> None:
+    """Soft-remove the exact disabled legacy row and transfer its ID."""
+    old_config = (
+        hass.config_entries.async_get_entry(legacy.config_entry_id)
+        if legacy.config_entry_id
+        else None
+    )
+    old_state = hass.states.get(legacy.entity_id)
+    if (
+        legacy.platform not in LAN_PROVIDERS
+        or legacy.config_entry_id != record.get("legacy_entry_id")
+        or legacy.id != record.get("legacy_registry_id")
+        or legacy.disabled_by is None
+        or old_config is None
+        or old_config.domain != legacy.platform
+        or old_config.disabled_by is None
+        or old_config.state is not ConfigEntryState.NOT_LOADED
+        or (old_state is not None and old_state.state != STATE_UNAVAILABLE)
+    ):
+        raise HomeAssistantError(
+            "Reprepare the exact legacy light, then disable and unload its integration entry."
+        )
+    if old_state is not None:
+        hass.states.async_remove(legacy.entity_id)
+    registry.async_remove(legacy.entity_id)
+    try:
+        registry.async_update_entity(replacement, new_entity_id=legacy.entity_id)
+    except ValueError:
+        restored = registry.async_get_or_create(
+            legacy.domain,
+            legacy.platform,
+            legacy.unique_id,
+            config_entry=old_config,
+            device_id=legacy.device_id,
+        )
+        if restored.entity_id != legacy.entity_id:
+            raise HomeAssistantError(
+                "The transfer and registry recovery failed. Restore the pre-migration backup."
+            ) from None
+        raise HomeAssistantError(
+            "Home Assistant rejected the transfer. The disabled legacy record was restored."
+        ) from None
 
 
 def _verified_targets(

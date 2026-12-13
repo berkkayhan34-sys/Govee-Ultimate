@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 import voluptuous as vol
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
@@ -125,8 +125,9 @@ async def test_migration_reports_candidates_without_changing_registry(
 
 
 @pytest.mark.usefixtures("isolate_govee_network")
+@pytest.mark.parametrize("retire", [False, True])
 async def test_migration_adopts_only_the_prepared_online_fixture(
-    hass: HomeAssistant, monkeypatch
+    hass: HomeAssistant, monkeypatch, retire
 ):
     hub = MockConfigEntry(domain=DOMAIN)
     hub.add_to_hass(hass)
@@ -144,11 +145,11 @@ async def test_migration_adopts_only_the_prepared_online_fixture(
         suggested_object_id="existing_ceiling",
     ).entity_id
 
-    async def action(name, *, confirm=True, legacy_id=original):
+    async def action(name, *, confirm=True, legacy_id=original, **options):
         return await hass.services.async_call(
             DOMAIN,
             name,
-            {"legacy_entity_id": legacy_id, "confirm": confirm},
+            {"legacy_entity_id": legacy_id, "confirm": confirm, **options},
             blocking=True,
             return_response=True,
         )
@@ -180,15 +181,31 @@ async def test_migration_adopts_only_the_prepared_online_fixture(
     with pytest.raises(HomeAssistantError, match="Remove the old light"):
         await action(ADOPT)
 
-    registry.async_remove(original)
-    await hass.async_block_till_done()
-    hass.states.async_set(original, "off")
-    with pytest.raises(HomeAssistantError, match="still in use"):
-        await action(ADOPT)
-    hass.states.async_remove(original)
+    if retire:
+        with pytest.raises(HomeAssistantError, match="disable and unload"):
+            await action(ADOPT, retire_disabled_legacy=True)
+        assert registry.async_get(original).platform == "govee_lights"
+        await hass.config_entries.async_set_disabled_by(
+            legacy.entry_id, ConfigEntryDisabler.USER
+        )
+        await hass.async_block_till_done()
+        hass.states.async_set(original, "off")
+        with pytest.raises(HomeAssistantError, match="disable and unload"):
+            await action(ADOPT, retire_disabled_legacy=True)
+        hass.states.async_set(original, "unavailable")
+    else:
+        registry.async_remove(original)
+        await hass.async_block_till_done()
+        hass.states.async_set(original, "off")
+        with pytest.raises(HomeAssistantError, match="still in use"):
+            await action(ADOPT)
+        hass.states.async_remove(original)
     with pytest.raises(HomeAssistantError, match="Prepare this legacy"):
         await action(ADOPT, legacy_id="light.wrong")
-    assert await action(ADOPT) == {"entity_id": original, "status": "adopted"}
+    assert await action(ADOPT, retire_disabled_legacy=retire) == {
+        "entity_id": original,
+        "status": "adopted",
+    }
     await hass.async_block_till_done()
     assert registry.async_get(target) is None
     assert registry.async_get(original).unique_id == IDENTITY

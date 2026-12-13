@@ -448,3 +448,20 @@ native transition tests cover intermediate RGB and brightness frames,
 verified completion, an interrupting power-off, and brightness restoration
 on explicit turn-on after a fade-out. Native transition behavior on the
 physical LAN devices remains to be verified before handover.
+
+Revision `79e29ba` passed
+[81 tests, Hassfest and HACS](https://github.com/berkkayhan34-sys/Govee-Ultimate/actions/runs/49116389262).
+The native LAN code performed a two-second RGB and brightness transition
+on an H80A4 from a separate client. It emitted six distinct brightness
+levels and six RGB frames, confirmed the target state and restored the
+original off state and settings. The complete exercise took 8.6 seconds.
+The installation passed the configuration check and restarted once.
+
+During the live port rehearsal, Ultimate acquired UDP 4002 and reported
+fresh state for both H80A4 units and the H612F. The two H80A4 rows matched
+the migration preview and the H612F fingerprint matched its stored
+plan. The Home Assistant entity screen did not allow removal of the
+disabled legacy row. No old registry records were removed or reassigned.
+The three legacy entries were re-enabled with their original entity IDs
+and all three reported state again. Ultimate was re-enabled in
+coexistence mode. Full local backup `4e222736` was retained.

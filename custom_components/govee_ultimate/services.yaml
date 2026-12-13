@@ -21,13 +21,18 @@ migration_prepare:
 
 migration_adopt:
   name: Adopt a prepared legacy light ID
-  description: Rename the verified Ultimate replacement after the old entity ID is free.
+  description: Transfer the ID to the verified Ultimate light. The optional retirement step applies only to the prepared, disabled legacy record.
   fields:
     legacy_entity_id:
       name: Prepared legacy light ID
       required: true
       selector:
         text:
+    retire_disabled_legacy:
+      name: Retire the prepared disabled legacy record
+      description: Keep the recoverable old record in Home Assistant and give its ID to the online replacement.
+      selector:
+        boolean:
     confirm:
       name: Confirm renaming the Ultimate replacement
       required: true
