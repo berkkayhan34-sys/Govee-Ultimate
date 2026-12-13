@@ -398,3 +398,21 @@ The same installation's read-only migration preview found no available
 LAN replacements. Two recognized lights were waiting for Ultimate
 entities while UDP 4002 was occupied. The household pilot and release
 remain pending.
+
+The follow-up revision `abbcca3` passed
+[GitHub validation](https://github.com/berkkayhan34-sys/Govee-Ultimate/actions/runs/49113551289)
+and was loaded on Home Assistant 2026.12.2 after a successful configuration
+check and one approved restart. The served menu matched the packaged file.
+The explicit H60A6 segment read returned all 12 ring positions and a center
+once, then rejected the next incomplete response. No ring color or
+brightness command was issued on that baseline. The configured account
+and local action reported the two H60A6 cloud switches. The new cloud
+controls were checked against documented request shapes and live,
+read-only capability data. Their hardware writes remain unverified.
+
+A separate LAN client, with its own UDP 4002 socket, discovered the H60A6,
+H612F and both H80A4 fixtures. A discovery followed by a unicast status
+query returned fresh state for the three legacy LAN lights at the
+configured addresses and matching models. This check did not change
+their state or the Home Assistant listener. The Home Assistant preview
+still had no candidate for an entity handover.
