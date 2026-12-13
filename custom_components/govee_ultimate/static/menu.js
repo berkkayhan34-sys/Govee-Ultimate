@@ -50,7 +50,8 @@
     gv_ring_design: "Ring design",
     gv_ring_new: "New draft",
     gv_ring_off: "You can edit the draft with the light off. Turn on the light in static RGB mode to read or apply colors.",
-    gv_ring_design_help: "Edit a draft, then apply it to the light. Gradients follow the selected segment numbers.",
+    gv_ring_paint_mode: "Paint by touch",
+    gv_ring_select_mode: "Select segments",
     gv_ring_paint: "Paint selection",
     gv_ring_gradient: "Fill gradient",
     gv_ring_copy: "Copy selected color",
@@ -140,7 +141,8 @@
     gv_ring_design: "Halka tasarımı",
     gv_ring_new: "Yeni taslak",
     gv_ring_off: "Işık kapalıyken taslağı düzenleyebilirsin. Renkleri okumak veya uygulamak için ışığı sabit RGB modunda aç.",
-    gv_ring_design_help: "Önce taslağı düzenle, sonra ışığa uygula. Gradyan seçilen segment numaralarının sırasını izler.",
+    gv_ring_paint_mode: "Dokunarak boya",
+    gv_ring_select_mode: "Segment seç",
     gv_ring_paint: "Seçimi boya",
     gv_ring_gradient: "Gradyan doldur",
     gv_ring_copy: "Seçili rengi kopyala",
@@ -220,6 +222,38 @@
     .gv-ring button[aria-pressed="true"] { border-width: 3px; font-weight: bold; }
     .gv-ring button[data-color] { box-shadow: inset 0 -.35rem var(--gv-color); }
     .gv-ring .gv-center { width: min(6rem, 34%); aspect-ratio: 1; top: 50%; left: 50%; }
+    .gv-ring-canvas {
+      position: relative; isolation: isolate; width: min(100%, 25rem);
+      margin: .75rem auto 1.25rem; aspect-ratio: 1;
+    }
+    .gv-ring-canvas::before {
+      content: ""; position: absolute; inset: 0; border-radius: 50%;
+      background: radial-gradient(circle, #30343b 0 22%, #202328 23% 48%, #15171b 49%);
+      pointer-events: none;
+    }
+    .gv-ring-canvas > .gv-sector {
+      position: absolute; inset: 0; padding: 0; border: 0;
+      background: var(--gv-color, #373b44); color: white;
+      font: 600 .8rem/1 system-ui, sans-serif; cursor: pointer; touch-action: manipulation;
+    }
+    .gv-sector span {
+      position: absolute; left: var(--gv-label-x); top: var(--gv-label-y);
+      transform: translate(-50%, -50%); padding: .25rem .4rem;
+      border-radius: .35rem; background: #17191ee8; opacity: 0; pointer-events: none;
+    }
+    .gv-ring-canvas > .gv-sector[aria-pressed="true"],
+    .gv-ring-canvas > .gv-sector:focus-visible { background: color-mix(in srgb, var(--gv-color, #373b44), white 32%); }
+    .gv-sector[aria-pressed="true"] span, .gv-sector:focus-visible span { opacity: 1; }
+    .gv-ring-canvas > .gv-sector:disabled { cursor: default; }
+    .gv-ring-hub {
+      position: absolute; inset: 39%; border-radius: 50%; pointer-events: none;
+      background: var(--gv-center-color, #464b55);
+      box-shadow: 0 0 0 .35rem #17191e, 0 0 0 .45rem #424751;
+    }
+    .gv-ring-tools .gv-submit { min-height: 44px; }
+    .gv-ring-tools .gv-ring-mode[aria-pressed="true"] {
+      background: #28374c; color: #f2f6ff; border-color: #6b9bd8;
+    }
     .gv-control { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-block: .75rem; }
     .gv-control input, .gv-control select, .gv-submit {
       min-height: 2.5rem; background: transparent; color: inherit; border: 1px solid currentColor;
@@ -318,6 +352,22 @@
     const angle = (index - 1) * Math.PI / 6 - Math.PI / 2;
     button.style.left = (50 + 40 * Math.cos(angle)) + "%";
     button.style.top = (50 + 40 * Math.sin(angle)) + "%";
+  }
+
+  function placeRingSector(button, index) {
+    const angle = (index * 30 - 90) * Math.PI / 180;
+    const halfSweep = 13.8 * Math.PI / 180;
+    const point = (radius, theta) =>
+      [50 + radius * Math.cos(theta), 50 + radius * Math.sin(theta)];
+    // Two short arcs define the visible shape and its pointer hit area.
+    const edge = (radius, from, to) => Array.from({ length: 7 }, (_, step) =>
+      point(radius, angle + from + (to - from) * step / 6)
+    );
+    const points = [...edge(49, -halfSweep, halfSweep), ...edge(32, halfSweep, -halfSweep)];
+    button.style.clipPath = "polygon(" + points.map(([x, y]) => x + "% " + y + "%").join(",") + ")";
+    const [x, y] = point(40.5, angle);
+    button.style.setProperty("--gv-label-x", x + "%");
+    button.style.setProperty("--gv-label-y", y + "%");
   }
 
   function numberInput(body, key, min, max, value) {
@@ -816,10 +866,10 @@
       addText(body, HC.t("gv_unavailable"));
       return;
     }
-    addText(body, HC.t("gv_ring_design_help"));
-    if (!HC.isOn(id)) addText(body, HC.t("gv_ring_off"));
+    const instructions = addText(body, HC.isOn(id) ? "" : HC.t("gv_ring_off"));
+    instructions.hidden = HC.isOn(id);
     const ring = document.createElement("div");
-    ring.className = "gv-ring";
+    ring.className = "gv-ring-canvas";
     ring.setAttribute("role", "group");
     ring.setAttribute("aria-label", HC.t("gv_segments"));
     const selected = new Set();
@@ -827,28 +877,58 @@
     let baseline = null;
     let draft = null;
     let busy = false;
+    let selecting = false;
     for (let index = 0; index < 12; index += 1) {
-      const button = controlButton(String(index + 1), () => {
-        if (selected.has(index)) selected.delete(index);
-        else selected.add(index);
+      const button = controlButton("", () => {
+        if (busy) return;
+        if (selecting) {
+          if (selected.has(index)) selected.delete(index);
+          else selected.add(index);
+        } else {
+          const color = colorValue(first);
+          if (color === null) return;
+          draft ??= emptyDraft(0);
+          draft[index] = rgbChannels(color);
+        }
         update();
       });
-      placeRingPiece(button, index + 1);
+      button.className = "gv-sector";
+      const number = document.createElement("span");
+      number.textContent = String(index + 1);
+      number.setAttribute("aria-hidden", "true");
+      button.appendChild(number);
+      placeRingSector(button, index);
       ring.appendChild(button);
       pieces.push(button);
     }
+    const center = document.createElement("div");
+    center.className = "gv-ring-hub";
+    center.setAttribute("aria-hidden", "true");
+    ring.appendChild(center);
     body.appendChild(ring);
     const first = colorInput(body, "gv_first_color", "#ffffff");
     const last = colorInput(body, "gv_second_color", "#0080ff");
     const status = addText(body, "");
     status.setAttribute("role", "status");
     const toolbar = document.createElement("div");
-    toolbar.className = "gv-control";
+    toolbar.className = "gv-control gv-ring-tools";
     body.appendChild(toolbar);
+    const paintMode = controlButton("gv_ring_paint_mode", () => {
+      selecting = false;
+      selected.clear();
+      update();
+    });
+    const selectionMode = controlButton("gv_ring_select_mode", () => {
+      selecting = true;
+      update();
+    });
+    paintMode.classList.add("gv-ring-mode");
+    selectionMode.classList.add("gv-ring-mode");
+    toolbar.append(paintMode, selectionMode);
     const newDraft = controlButton("gv_ring_new", () => {
       const color = colorValue(first);
       if (draft !== null || color === null) return;
-      draft = Array.from({ length: pieces.length }, () => rgbChannels(color));
+      draft = emptyDraft(color);
       update();
     });
     const paint = controlButton("gv_ring_paint", () => fill(false));
@@ -912,6 +992,10 @@
       toolbar.append(save, load);
     }
 
+    function emptyDraft(color) {
+      return Array.from({ length: pieces.length }, () => rgbChannels(color));
+    }
+
     function validColors(colors) {
       return Array.isArray(colors) && colors.length === pieces.length && colors.every(rgbHex);
     }
@@ -933,6 +1017,9 @@
     function update() {
       const editing = !busy && draft !== null;
       newDraft.disabled = busy || draft !== null;
+      paintMode.disabled = selectionMode.disabled = busy;
+      paintMode.setAttribute("aria-pressed", String(!selecting));
+      selectionMode.setAttribute("aria-pressed", String(selecting));
       paint.disabled = !editing || selected.size === 0;
       gradient.disabled = !editing || selected.size < 2;
       copy.disabled = !editing || selected.size !== 1;
@@ -945,8 +1032,9 @@
       pieces.forEach((piece, index) => {
         const hex = rgbHex(draft?.[index]);
         const label = HC.t("gv_segment") + " " + (index + 1);
-        piece.disabled = !editing;
-        piece.setAttribute("aria-pressed", String(selected.has(index)));
+        piece.disabled = busy || (selecting && !draft);
+        if (selecting) piece.setAttribute("aria-pressed", String(selected.has(index)));
+        else piece.removeAttribute("aria-pressed");
         piece.setAttribute("aria-label", hex ? label + ", " + hex : label);
         if (hex) {
           piece.setAttribute("data-color", hex);
@@ -978,6 +1066,9 @@
         const colors = Array.isArray(response?.ring) ? response.ring.map((segment) => segment?.rgb) : null;
         if (!validColors(colors)) throw new Error("Invalid ring status");
         baseline = colors;
+        const centerColor = rgbHex(response.center?.rgb);
+        if (centerColor) center.style.setProperty("--gv-center-color", centerColor);
+        else center.style.removeProperty("--gv-center-color");
         if (draft === null) draft = colors.slice();
       }, "gv_segment_read_failed", () => { baseline = null; });
     }

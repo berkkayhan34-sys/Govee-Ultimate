@@ -341,6 +341,7 @@ test("ring edits and saved designs do not change the fixture until confirmed app
   const [, ringView, start, end, , toolbar] = render(pages["gv-ring-design"], mainId);
   const controls = Object.fromEntries(toolbar.children.map((button) => [button.textContent, button]));
   await new Promise(setImmediate);
+  controls.gv_ring_select_mode.click();
   ringView.children[0].click();
   ringView.children[2].click();
   ringView.children[4].click();
@@ -381,11 +382,16 @@ test("the ring designer is visible and can start an offline draft without readin
     element.children.some(child => child.textContent === "gv_ring_new")
   );
   const button = key => toolbar.children.find(element => element.textContent === key);
-  const ring = designer.find(element => element.className === "gv-ring");
+  const ring = designer.find(element => element.className === "gv-ring-canvas");
   assert.equal(button("gv_read_segments").disabled, true);
   assert.equal(button("gv_ring_apply").disabled, true);
-  button("gv_ring_new").click();
-  assert.equal(ring.children[0]["data-color"], "#ffffff");
+  const slices = ring.children.filter(element => element.className === "gv-sector");
+  assert.equal(slices.length, 12);
+  assert.equal(new Set(slices.map(element => element.style.clipPath)).size, 12);
+  slices[2].click();
+  assert.equal(slices[0]["data-color"], "#000000");
+  assert.equal(slices[2]["data-color"], "#ffffff");
+  assert.equal(slices[2]["aria-pressed"], undefined);
   assert.equal(button("gv_ring_save").disabled, false);
   assert.equal(button("gv_ring_apply").disabled, true);
   assert.deepEqual(requests, []);

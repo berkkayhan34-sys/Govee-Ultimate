@@ -19,8 +19,9 @@ preview, which requires a powered-on light and an observable static RGB ring.
 catalogue and checks the device's Bluetooth response.
 `govee_ultimate.set_segments` applies one color to selected ring
 segments in static RGB mode and checks the reported segment colors.
-The **Ring design** page previews solid fills, gradients, sampled colors and
-mirroring. You can open it or start a draft while the light is off. It can
+The **Ring design** page lets you paint individual wedges on the ring.
+Switch to segment selection for gradients and color sampling, or mirror
+the whole draft. You can open it or start a draft while the light is off. It can
 save one design per light in Home Assistant. Applying the draft requires a
 fresh static RGB reading and explicit confirmation.
 
