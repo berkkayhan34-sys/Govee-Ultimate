@@ -45,10 +45,14 @@ def main() -> int:
                 },
             },
             "issues": {
+                "missing_api_key": {
+                    "title": cloud["missing_title"],
+                    "description": cloud["missing_description"],
+                },
                 "invalid_api_key": {
                     "title": cloud["issue_title"],
                     "description": cloud["issue_description"],
-                }
+                },
             },
             "entity": {
                 "sensor": {

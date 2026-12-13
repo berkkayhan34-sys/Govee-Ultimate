@@ -16,7 +16,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service import async_register_admin_service
 
 from .coexistence import H60A6_PROVIDER
-from .const import CONF_API_KEY, DOMAIN, ISSUE_INVALID_API_KEY
+from .const import CONF_API_KEY, DOMAIN, ISSUE_INVALID_API_KEY, ISSUE_MISSING_API_KEY
 from .core.lan_protocol import DEVICE_ID, SKU
 from .core.platform_api import (
     REQUEST_INTERVAL,
@@ -129,7 +129,17 @@ class CloudActions:
 
     def _client(self) -> PlatformCatalogue:
         key = self._entry.options.get(CONF_API_KEY)
-        if not self._active or not isinstance(key, str) or not key:
+        if not self._active:
+            raise HomeAssistantError("The Govee Platform API actions are inactive.")
+        if not isinstance(key, str) or not key:
+            ir.async_create_issue(
+                self._hass,
+                DOMAIN,
+                ISSUE_MISSING_API_KEY,
+                is_fixable=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=ISSUE_MISSING_API_KEY,
+            )
             raise HomeAssistantError(
                 "Configure the Govee Platform API key in Govee Ultimate options."
             )

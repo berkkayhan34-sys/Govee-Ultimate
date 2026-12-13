@@ -296,6 +296,13 @@ polling. The qualified preset stays at 5 fps. The follow-up took about
 12 seconds. The temporary integration and startup package were removed.
 The Home Assistant configuration check passed and Core served HTTP 200.
 
+## Optional cloud credentials
+
+A local-only hub starts without a repair issue. Requesting a cloud action
+without a key creates a setup issue without contacting Govee. The options
+test confirms that a valid replacement clears the issue and a rejected
+replacement never reaches stored settings.
+
 ## Capability discovery
 
 The Home Assistant suite opens an authenticated WebSocket, queries the

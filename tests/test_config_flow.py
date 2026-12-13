@@ -7,8 +7,15 @@ import pytest
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import issue_registry as ir
 
-from custom_components.govee_ultimate.const import CONF_API_KEY, DOMAIN
+from custom_components.govee_ultimate.cloud_actions import LIST
+from custom_components.govee_ultimate.const import (
+    CONF_API_KEY,
+    DOMAIN,
+    ISSUE_MISSING_API_KEY,
+)
 from custom_components.govee_ultimate.core.platform_api import InvalidKey
 
 pytestmark = pytest.mark.usefixtures("isolate_govee_network")
@@ -80,6 +87,25 @@ async def test_cloud_options_store_only_valid_replacement(
     setup = await hass.config_entries.flow.async_configure(flow["flow_id"], {})
     entry = setup["result"]
     await hass.async_block_till_done()
+    repairs = ir.async_get(hass)
+    discovery = Mock()
+    monkeypatch.setattr(
+        "custom_components.govee_ultimate.cloud_actions.platform_catalogue", discovery
+    )
+    assert repairs.async_get_issue(DOMAIN, ISSUE_MISSING_API_KEY) is None
+    with pytest.raises(
+        HomeAssistantError, match="Configure the Govee Platform API key"
+    ):
+        await hass.services.async_call(
+            DOMAIN,
+            LIST,
+            {"entity_id": "light.test"},
+            blocking=True,
+            return_response=True,
+        )
+    issue = repairs.async_get_issue(DOMAIN, ISSUE_MISSING_API_KEY)
+    assert issue is not None and issue.translation_key == ISSUE_MISSING_API_KEY
+    discovery.assert_not_called()
     client = Mock()
     client.devices = AsyncMock(side_effect=[InvalidKey(), ()])
     monkeypatch.setattr(
@@ -98,6 +124,7 @@ async def test_cloud_options_store_only_valid_replacement(
     )
     assert accepted["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_API_KEY] == "accepted-test-key"
+    assert repairs.async_get_issue(DOMAIN, ISSUE_MISSING_API_KEY) is None
     options = await hass.config_entries.options.async_init(entry.entry_id)
     await hass.config_entries.options.async_configure(
         options["flow_id"], {"remove_key": True}

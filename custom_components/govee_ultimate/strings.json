@@ -27,6 +27,10 @@
     }
   },
   "issues": {
+    "missing_api_key": {
+      "title": "Govee Platform API key needed",
+      "description": "The requested cloud feature needs an API key. Add one in Govee Ultimate options. Local light controls are available."
+    },
     "invalid_api_key": {
       "title": "Govee Platform API key rejected",
       "description": "Open Govee Ultimate options to replace or remove the saved API key."

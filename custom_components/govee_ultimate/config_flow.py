@@ -16,7 +16,13 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .const import CONF_API_KEY, DOMAIN, HUB_TITLE, ISSUE_INVALID_API_KEY
+from .const import (
+    CONF_API_KEY,
+    DOMAIN,
+    HUB_TITLE,
+    ISSUE_INVALID_API_KEY,
+    ISSUE_MISSING_API_KEY,
+)
 from .core.platform_api import InvalidKey, PlatformError
 from .transports.platform_api import platform_catalogue
 
@@ -75,6 +81,7 @@ class GoveeCloudOptionsFlow(OptionsFlow):
             if not errors:
                 if user_input.get("remove_key") or key:
                     ir.async_delete_issue(self.hass, DOMAIN, ISSUE_INVALID_API_KEY)
+                    ir.async_delete_issue(self.hass, DOMAIN, ISSUE_MISSING_API_KEY)
                 return self.async_create_entry(title="", data=options)
 
         return self.async_show_form(
