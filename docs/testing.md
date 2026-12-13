@@ -383,3 +383,18 @@ a live ring while the short power test ran. The original off state was
 verified after restoration. No ring colors were sent. The off-state
 editor regression test verifies navigation and draft creation without
 a Bluetooth read or power command.
+
+On 2026-12-13, [CI](https://github.com/berkkayhan34-sys/Govee-Ultimate/actions/runs/49112232444)
+passed 74 tests, Hassfest and HACS for `73c7302`. Home Assistant passed
+its configuration check and restarted once with this revision. The live
+snapshot first returned an on-state static RGB baseline, 12 ring segments
+and the center. Follow-up queries returned an on-state with an incomplete
+ring and no center data. The legacy light entity still reported off after
+a refresh, so the segment query refused to proceed. The legacy provider's
+ordinary status polling does not reconcile power from its Bluetooth-only
+transport. No color, brightness or power commands were sent by the test.
+
+The same installation's read-only migration preview found no available
+LAN replacements. Two recognized lights were waiting for Ultimate
+entities while UDP 4002 was occupied. The household pilot and release
+remain pending.
