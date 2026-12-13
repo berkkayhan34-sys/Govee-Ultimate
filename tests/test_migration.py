@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 import voluptuous as vol
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
@@ -19,10 +20,47 @@ from custom_components.govee_ultimate.migration import (
     ADOPT,
     PREPARE,
     PREVIEW,
+    build_preview,
     register_migration,
 )
 
 IDENTITY = "00:00:00:00:00:00:00:01"
+
+
+async def test_legacy_entry_without_fingerprint_uses_main_light_discovery(hass):
+    hub = MockConfigEntry(domain=DOMAIN)
+    hub.add_to_hass(hass)
+    legacy = MockConfigEntry(
+        domain="govee_lights",
+        unique_id="fixture-key",
+        data={"lan_device_id": "", "lan_sku": "H612F", "lan_ip": "192.0.2.11"},
+    )
+    legacy.add_to_hass(hass)
+    legacy._async_set_state(hass, ConfigEntryState.LOADED, None)
+    discovered = SimpleNamespace(sku="H612F", ip="192.0.2.11", fingerprint=IDENTITY)
+    legacy.runtime_data = SimpleNamespace(
+        unique_device_id="fixture-key", device=discovered
+    )
+    registry = er.async_get(hass)
+    main = registry.async_get_or_create(
+        "light", "govee_lights", "fixture-key", config_entry=legacy
+    )
+    segment = registry.async_get_or_create(
+        "light", "govee_lights", "fixture-key_segment_1", config_entry=legacy
+    )
+
+    def statuses():
+        return {
+            row["entity_id"]: row["status"]
+            for row in build_preview(hass, hub, {})["lights"]
+        }
+
+    assert statuses() == {
+        main.entity_id: "waiting_for_ultimate_light",
+        segment.entity_id: "manual_review",
+    }
+    discovered.ip = "192.0.2.12"
+    assert statuses()[main.entity_id] == "manual_review"
 
 
 @pytest.mark.usefixtures("enable_custom_integrations")

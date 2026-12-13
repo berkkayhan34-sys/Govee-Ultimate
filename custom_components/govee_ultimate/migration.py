@@ -245,6 +245,20 @@ def _legacy_identity(
     else:
         identity = config.data.get("lan_device_id")
         sku = config.data.get("lan_sku")
+        if identity == "":
+            # Older LAN entries can have an empty stored fingerprint. Only
+            # the loaded coordinator for the registered main light can fill it
+            # from its discovery result. The IP itself is not a device ID.
+            runtime = getattr(config, "runtime_data", None)
+            discovered = getattr(runtime, "device", None)
+            if (
+                config.state is ConfigEntryState.LOADED
+                and config.unique_id == legacy.unique_id
+                and getattr(runtime, "unique_device_id", None) == legacy.unique_id
+                and getattr(discovered, "sku", None) == sku
+                and str(getattr(discovered, "ip", None)) == config.data.get("lan_ip")
+            ):
+                identity = getattr(discovered, "fingerprint", None)
     if (
         not isinstance(identity, str)
         or DEVICE_ID.fullmatch(identity) is None

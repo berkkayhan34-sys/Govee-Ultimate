@@ -25,6 +25,11 @@ Core's Govee Lights Local integration provides the same fingerprint as
 the main light's unique ID and the linked device identifier. Ultimate
 requires both to match and takes the model from that same device before
 preparing a handover. See the [Core light implementation](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/govee_light_local/light.py).
+Some older Govee Lights ++ entries have an empty stored device fingerprint.
+The preview can recover it while the legacy main light is loaded and its
+LAN discovery agrees with the registered entry's model and address.
+Prepare its handover before disabling the old provider. The address
+alone cannot identify a replacement.
 
 ## Pilot gate
 

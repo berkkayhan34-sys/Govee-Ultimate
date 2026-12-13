@@ -351,8 +351,10 @@ an unconfirmed write, and isolating saved designs across config entries.
 The read-only snapshot test simulates one link failure followed by a
 successful reconnect. It also checks that two failures stop the action
 and an incomplete ring does not trigger a retry. No device write is
-made by these query attempts. The apply action can retry only the
-pre-write query. Physical segment order and applied colors still require
+made by these query attempts. The apply action can retry status queries
+without replaying a light write. A partial static ring prompts one new
+provider connection before the second query. Physical segment order
+and applied colors still require
 a live H60A6. The administrator-only `govee_ultimate.get_fixture_state`
 action also reads the original power, Kelvin, brightness and available
 zones when the fixture is off or in white mode. An incomplete ring is

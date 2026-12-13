@@ -353,11 +353,11 @@ class CoexistenceActions:
     async def _read_ble_status(
         self, client, *, retry: bool = False, complete_ring: bool = False
     ):
-        # The provider closes a failed Bluetooth session before raising.
-        # One new read can recover a disconnect without replaying a light command.
         attempts = 2 if retry else 1
         state = None
-        for _ in range(attempts):
+        for attempt in range(attempts):
+            if attempt and complete_ring and self._partial_static_ring(state):
+                await self._reopen_ring_session(client)
             try:
                 sample = await client.async_get_ble_status(timeout=3)
             except Exception:
@@ -365,19 +365,37 @@ class CoexistenceActions:
             if sample is None:
                 continue
             state = sample
-            if (
-                not complete_ring
-                or not state.is_on
-                or state.color_temp_kelvin
-                or state.scene_code is not None
-                or len(state.ring_segments) == RING_SEGMENTS
-            ):
+            if not complete_ring or not self._partial_static_ring(state):
                 break
         if state is None:
             raise HomeAssistantError(
                 "The H60A6 did not return a Bluetooth segment status."
             )
         return state
+
+    @staticmethod
+    def _partial_static_ring(state) -> bool:
+        return (
+            state is not None
+            and state.is_on
+            and not state.color_temp_kelvin
+            and state.scene_code is None
+            and len(state.ring_segments) != RING_SEGMENTS
+        )
+
+    @staticmethod
+    async def _reopen_ring_session(client) -> None:
+        # The provider already disconnects failed queries, but a partial
+        # response leaves that connection open. Its disconnect serializes
+        # with provider reads/writes. The next query opens a fresh session.
+        disconnect = getattr(client.ble, "async_disconnect", None)
+        if callable(disconnect):
+            try:
+                await disconnect()
+            except Exception:
+                raise HomeAssistantError(
+                    "Could not reopen the H60A6 Bluetooth connection."
+                ) from None
 
     async def _read_static_ring(self, client, *, retry: bool = False):
         state = await self._read_ble_status(client, retry=retry, complete_ring=True)
@@ -434,14 +452,10 @@ class CoexistenceActions:
                     "The H60A6 Bluetooth state could not be read."
                 ) from None
         else:
-            if (
-                state.is_on
-                and not state.color_temp_kelvin
-                and state.scene_code is None
-                and len(state.ring_segments) != RING_SEGMENTS
-            ):
+            if self._partial_static_ring(state):
                 try:
                     async with asyncio.timeout(_FIXTURE_QUERY_TIMEOUT):
+                        await self._reopen_ring_session(client)
                         return await self._read_ble_status(client)
                 except HomeAssistantError, TimeoutError:
                     pass  # Return the partial observation without inventing zones.
@@ -564,7 +578,7 @@ class CoexistenceActions:
                 packets = ring_packets(colors, mask=mask)
                 writing = True
                 await client.ble.async_send_packets(packets)
-                after = await self._read_static_ring(client)
+                after = await self._read_static_ring(client, retry=True)
                 if tuple(tuple(rgb) for _, rgb in after.ring_segments) != colors:
                     raise HomeAssistantError(
                         "The reported ring colors do not match the design."
@@ -687,7 +701,7 @@ class CoexistenceActions:
                 packet = ring_brightness(sum(1 << index for index in changed), percent)
                 writing = True
                 await client.ble.async_send_packets([packet])
-                after = await self._read_static_ring(client)
+                after = await self._read_static_ring(client, retry=True)
                 if (
                     tuple((level, tuple(rgb)) for level, rgb in after.ring_segments)
                     != expected

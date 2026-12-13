@@ -230,10 +230,11 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
     )
     read = AsyncMock(return_value=status)
     write = AsyncMock()
+    disconnect = AsyncMock()
     client = SimpleNamespace(
         ble_enabled=True,
         async_get_ble_status=read,
-        ble=SimpleNamespace(async_send_packets=write),
+        ble=SimpleNamespace(async_send_packets=write, async_disconnect=disconnect),
     )
     refresh = AsyncMock(side_effect=lambda: hass.states.async_set(main.entity_id, "on"))
     hass.data[H60A6_PROVIDER] = {
@@ -257,6 +258,7 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
         await snapshot()
     read.assert_awaited_once()
     refresh.assert_not_awaited()
+    disconnect.assert_not_awaited()
 
     status.is_on = True
     incomplete = SimpleNamespace(**vars(status))
@@ -266,6 +268,7 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
     result = await snapshot()
     assert len(result["ring"]) == 12
     assert read.await_count == 2
+    disconnect.assert_awaited_once()
     refresh.assert_awaited_once()
     assert hass.states.is_state(main.entity_id, "on")
 
@@ -275,6 +278,7 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
     assert read.await_count == 2
     assert result["ring"] == [{"rgb": [8, 48, 20], "brightness": 45}] * 12
     assert result["center"] == {"on": True, "rgb": [8, 16, 28]}
+    disconnect.assert_awaited_once()
 
     read.side_effect = [OSError("fixture link disconnected"), None]
     with pytest.raises(
@@ -492,12 +496,13 @@ async def test_ring_brightness_detects_unselected_changes(hass, neighbor_changed
     after[2] = 50
     if neighbor_changed:
         after[3] = 50
-    read = AsyncMock(side_effect=[state(before), state(after)])
+    read = AsyncMock(side_effect=[state(before), state(after[:4]), state(after)])
     write = AsyncMock()
+    disconnect = AsyncMock()
     client = SimpleNamespace(
         ble_enabled=True,
         async_get_ble_status=read,
-        ble=SimpleNamespace(async_send_packets=write),
+        ble=SimpleNamespace(async_send_packets=write, async_disconnect=disconnect),
     )
     hass.data[H60A6_PROVIDER] = {
         "coordinators": {entry.entry_id: SimpleNamespace(client=client)}
@@ -532,9 +537,10 @@ async def test_ring_brightness_detects_unselected_changes(hass, neighbor_changed
     else:
         assert await change() == {"updated_segments": 1}
     write.assert_awaited_once()
+    disconnect.assert_awaited_once()
     (packet,) = write.await_args.args[0]
     assert packet[:7] == bytes.fromhex("33 05 15 02 32 04 00")
-    assert read.await_count == 2
+    assert read.await_count == 3
 
 
 async def test_saved_ring_design_is_private_per_light_and_requires_confirmation(
