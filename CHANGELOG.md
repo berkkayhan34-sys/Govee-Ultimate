@@ -9,6 +9,8 @@
   logical segment order and browser-local settings.
 - Read the H60A6's current ring colors and brightness and offer a
   separate center color control.
+- Decode H60A6 ring groups by number and reject incomplete Bluetooth
+  bursts before verifying a ring update.
 - Design H60A6 ring colors with gradients, color sampling and mirroring.
   Save one design per light in Home Assistant and verify changes by Bluetooth.
 - Save and filter scene favorites separately for each light in the

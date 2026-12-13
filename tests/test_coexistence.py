@@ -314,6 +314,15 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
     assert read.await_count == 7
     write.assert_not_awaited()
 
+    # A provider with the raw transport must bypass its legacy decoder.
+    frame = bytes.fromhex("ac 00 01 00 06 03 00 01 01 00 04 01 0f 00 00 00 00 00 00 a2")
+    client.ble.async_query_status = AsyncMock(return_value=[frame])
+    with pytest.raises(HomeAssistantError, match="static RGB"):
+        await snapshot()
+    client.ble.async_query_status.assert_awaited_once_with(timeout=3)
+    assert read.await_count == 7
+    write.assert_not_awaited()
+
 
 @pytest.mark.parametrize("seen_on_scan", [False, True])
 async def test_fixture_snapshot_uses_only_fresh_connectable_advertisements(

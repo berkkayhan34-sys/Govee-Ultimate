@@ -27,6 +27,7 @@ from .core.ble_protocol import (
     ring_brightness,
     segment_color,
 )
+from .core.ble_status import parse_fixture_status
 from .core.effects import RING_SEGMENTS, RingEffect, parse_ring_effect
 
 H60A6_PROVIDER = "govee_h60a6_local"
@@ -354,12 +355,22 @@ class CoexistenceActions:
         self, client, *, retry: bool = False, complete_ring: bool = False
     ):
         attempts = 2 if retry else 1
+        query_frames = getattr(client.ble, "async_query_status", None)
+        incomplete_burst = False
         state = None
         for attempt in range(attempts):
-            if attempt and complete_ring and self._partial_static_ring(state):
+            if (
+                attempt
+                and complete_ring
+                and (incomplete_burst or self._partial_static_ring(state))
+            ):
                 await self._reopen_ring_session(client)
             try:
-                sample = await client.async_get_ble_status(timeout=3)
+                if callable(query_frames):
+                    sample = parse_fixture_status(await query_frames(timeout=3))
+                    incomplete_burst = sample is None
+                else:
+                    sample = await client.async_get_ble_status(timeout=3)
             except Exception:
                 continue
             if sample is None:
@@ -368,6 +379,10 @@ class CoexistenceActions:
             if not complete_ring or not self._partial_static_ring(state):
                 break
         if state is None:
+            if incomplete_burst:
+                raise HomeAssistantError(
+                    "The H60A6 returned an incomplete or invalid Bluetooth status burst."
+                )
             raise HomeAssistantError(
                 "The H60A6 did not return a Bluetooth segment status."
             )
@@ -380,6 +395,7 @@ class CoexistenceActions:
             and state.is_on
             and not state.color_temp_kelvin
             and state.scene_code is None
+            and getattr(state, "static_rgb", True)
             and len(state.ring_segments) != RING_SEGMENTS
         )
 
@@ -399,7 +415,12 @@ class CoexistenceActions:
 
     async def _read_static_ring(self, client, *, retry: bool = False):
         state = await self._read_ble_status(client, retry=retry, complete_ring=True)
-        if not state.is_on or state.color_temp_kelvin or state.scene_code is not None:
+        if (
+            not state.is_on
+            or state.color_temp_kelvin
+            or state.scene_code is not None
+            or not getattr(state, "static_rgb", True)
+        ):
             raise HomeAssistantError("The H60A6 must be in static RGB mode.")
         if len(state.ring_segments) != RING_SEGMENTS:
             raise HomeAssistantError("The H60A6 did not report all 12 ring segments.")

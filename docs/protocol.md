@@ -59,6 +59,23 @@ H60A6 Local provider. It groups only changed ring indices with the same
 RGB value under a shared mask and confirms all twelve colors by device
 readback. The design action leaves the center outside every write mask.
 
+The status reader consumes plaintext frames from H60A6 Local's
+`transport.py::async_query_status`. The
+[govee-ble-local 1.10.0 source archive](https://pypi.org/project/govee-ble-local/1.10.0/)
+documents the response in `wire/reassemble.py`, `_generated/govee_status_stream.py`
+and `devices/_fold.py`. Each status frame starts with `AC`. Index zero
+carries a little-endian frame count at bytes 2–3, the final data length at
+byte 4, command and subcommand `03 00` at bytes 5–6 and data at bytes 7–18.
+The following frames carry bytes 2–18 in sequence. The final index can be
+`FF` or the declared last index. Only the declared final data bytes are used.
+The combined data is a stream of tag, length and value. Tags `01`, `04`
+and `05` carry power, brightness and mode. Mode `15 01 00 00` identifies
+RGB with the colors reported in the groups. Tag `30` carries the center and
+ring power flags in bit zero of the first and second bytes. Tag `A5` groups
+1–3 each report four brightness/RGB records, and group 4 reports the center.
+Use the group number to place each group and require every ring group from
+one complete response before verifying or changing a static ring design.
+
 The [H60A6 Local protocol reference](https://github.com/steku/govee-h60a6-local/blob/main/custom_components/govee_h60a6_local/protocol.py)
 documents the separate brightness frame. It starts with `33 05 15 02`,
 followed by one percentage byte at offset 4 and a little-endian mask at
