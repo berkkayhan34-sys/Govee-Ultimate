@@ -502,3 +502,23 @@ Home Assistant reported off after the power restore action. No ring
 color or brightness commands were sent in that trial. A direct BlueZ scan
 saw the fixture, but Home Assistant's managed scan still timed out.
 The powered-on write and physical restoration checks remain open.
+
+Revision `2567ab3` passed
+[GitHub tests, Hassfest and HACS](https://github.com/berkkayhan34-sys/Govee-Ultimate/actions/runs/49179269476)
+and Home Assistant's configuration check. It was installed with one Core
+restart. Both status actions now retry after an unchanged, fresh,
+connectable advertisement. A live read returned all 12 segments and the
+center on a powered-off fixture. Follow-up reads still lost the connection
+before the powered-on baseline. The retries including a direct BlueZ scan
+produced no ring writes.
+
+The host has one Bluetooth adapter, a TP-Link UB500 (USB 2357:0604).
+Its kernel log shows RTL8761BU firmware `0xdfc6d922`. A bounded BlueZ
+scan observed the fixture, and a direct LE connection succeeded.
+Home Assistant could still not obtain a connectable advertisement on
+repeat reads. The [Home Assistant adapter guide](https://www.home-assistant.io/connectivity/bluetooth/#unsupported-adapters)
+reports active connection failures for the UB500. A
+[Linux Bluetooth report](https://lore-kernel.gnuweeb.org/linux-bluetooth/CAMon-aSJKq--_0YtT3%2BahOfcoLXzeqgZrdPL4VKq6Gk0a8qHoQ%40mail.gmail.com/T/)
+reports dropouts with the same firmware and a different peripheral.
+The next hardware test requires a second connectable adapter or proxy
+to distinguish the H60A6 path from the existing adapter.
