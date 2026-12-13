@@ -539,3 +539,8 @@ eight-second samples, then showed the device disconnected at twelve
 seconds. No light or adapter settings were changed. A subsequent
 candidate retries incomplete diagnostic reads before requesting another
 scan, and checks all ring colors after a selected-segment edit.
+An independent BlueZ check also read the standard Device Name
+characteristic five times before the sixth read lost the connection.
+That check did not use the Govee packet parser or change the light.
+The retry and segment changes passed
+[GitHub tests, Hassfest and HACS](https://github.com/berkkayhan34-sys/Govee-Ultimate/actions/runs/49181534154).
