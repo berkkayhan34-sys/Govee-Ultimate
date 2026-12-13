@@ -12,6 +12,7 @@ from homeassistant.components.network import async_get_enabled_source_ips
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .capabilities import register_capabilities
@@ -21,6 +22,7 @@ from .migration import register_migration
 from .runtime import GoveeConfigEntry, LanListener, Runtime, load_temperature_ranges
 
 _LOGGER = logging.getLogger(__name__)
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = (Platform.LIGHT, Platform.SENSOR)
 
 
