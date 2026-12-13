@@ -48,6 +48,8 @@
     gv_segment_read_failed: "Could not read colors. Check Bluetooth and switch the light to static RGB.",
     gv_segment_update_failed: "Could not confirm the color change.",
     gv_ring_design: "Ring design",
+    gv_ring_new: "New draft",
+    gv_ring_off: "You can edit the draft with the light off. Turn on the light in static RGB mode to read or apply colors.",
     gv_ring_design_help: "Edit a draft, then apply it to the light. Gradients follow the selected segment numbers.",
     gv_ring_paint: "Paint selection",
     gv_ring_gradient: "Fill gradient",
@@ -136,6 +138,8 @@
     gv_segment_read_failed: "Renkler okunamadı. Bluetooth’u kontrol et ve ışığı sabit RGB moduna al.",
     gv_segment_update_failed: "Renk değişikliği doğrulanamadı.",
     gv_ring_design: "Halka tasarımı",
+    gv_ring_new: "Yeni taslak",
+    gv_ring_off: "Işık kapalıyken taslağı düzenleyebilirsin. Renkleri okumak veya uygulamak için ışığı sabit RGB modunda aç.",
     gv_ring_design_help: "Önce taslağı düzenle, sonra ışığa uygula. Gradyan seçilen segment numaralarının sırasını izler.",
     gv_ring_paint: "Seçimi boya",
     gv_ring_gradient: "Gradyan doldur",
@@ -551,6 +555,11 @@
         tap: () => HC.open(musicPage + ":" + id, true),
       }));
     }
+    if (canDesignRing(id)) {
+      body.appendChild(actionRow(HC.t("gv_ring_design"), {
+        tap: () => HC.open(ringDesignPage + ":" + id, true),
+      }));
+    }
     if (isH60A6Main(id) && HC.isOn(id)) {
       for (const [service, page, title] of [
         ["set_segments", segmentPage, "gv_segments"], ["play_effect", effectPage, "gv_effects"],
@@ -794,21 +803,21 @@
       status.setAttribute("role", "status");
       void refreshColors();
     }
-    if (supportsRead && hasService("apply_ring_design")) {
-      body.appendChild(actionRow(HC.t("gv_ring_design"), {
-        tap: () => HC.open(ringDesignPage + ":" + id, true),
-      }));
-    }
   });
 
-  HC.registerPage(ringDesignPage, "gv_ring_design", "lights", (body, id) => {
-    const available = () => typeof id === "string" && isH60A6Main(id) && HC.isOn(id) &&
+  function canDesignRing(id) {
+    return typeof id === "string" && isH60A6Main(id) &&
       hasService("get_segment_state") && hasService("apply_ring_design");
-    if (!available()) {
+  }
+
+  HC.registerPage(ringDesignPage, "gv_ring_design", "lights", (body, id) => {
+    const available = () => canDesignRing(id) && HC.isOn(id);
+    if (!canDesignRing(id)) {
       addText(body, HC.t("gv_unavailable"));
       return;
     }
     addText(body, HC.t("gv_ring_design_help"));
+    if (!HC.isOn(id)) addText(body, HC.t("gv_ring_off"));
     const ring = document.createElement("div");
     ring.className = "gv-ring";
     ring.setAttribute("role", "group");
@@ -836,6 +845,12 @@
     const toolbar = document.createElement("div");
     toolbar.className = "gv-control";
     body.appendChild(toolbar);
+    const newDraft = controlButton("gv_ring_new", () => {
+      const color = colorValue(first);
+      if (draft !== null || color === null) return;
+      draft = Array.from({ length: pieces.length }, () => rgbChannels(color));
+      update();
+    });
     const paint = controlButton("gv_ring_paint", () => fill(false));
     const gradient = controlButton("gv_ring_gradient", () => fill(true));
     const copy = controlButton("gv_ring_copy", () => {
@@ -863,7 +878,7 @@
         }, "gv_ring_apply_failed", () => { baseline = null; });
       });
     });
-    toolbar.append(paint, gradient, copy, mirror, refresh, apply);
+    toolbar.append(paint, gradient, copy, mirror, refresh, apply, newDraft);
 
     let save;
     let load;
@@ -917,6 +932,7 @@
 
     function update() {
       const editing = !busy && draft !== null;
+      newDraft.disabled = busy || draft !== null;
       paint.disabled = !editing || selected.size === 0;
       gradient.disabled = !editing || selected.size < 2;
       copy.disabled = !editing || selected.size !== 1;

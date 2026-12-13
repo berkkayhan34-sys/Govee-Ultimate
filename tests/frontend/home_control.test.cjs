@@ -371,6 +371,27 @@ test("ring edits and saved designs do not change the fixture until confirmed app
   assert.deepEqual(data.colors[10], [120, 16, 120]);
 });
 
+test("the ring designer is visible and can start an offline draft without reading or waking the light", () => {
+  const { pages, calls, opened, requests } = load({ isOn: false, segmentState: {}, ringDesign: true });
+  const rows = render(pages["gv-device"], mainId);
+  rows.find(row => row.name === "gv_ring_design").options.tap();
+  assert.deepEqual(opened, ["gv-ring-design:" + mainId]);
+  const designer = render(pages["gv-ring-design"], mainId);
+  const toolbar = designer.find(element =>
+    element.children.some(child => child.textContent === "gv_ring_new")
+  );
+  const button = key => toolbar.children.find(element => element.textContent === key);
+  const ring = designer.find(element => element.className === "gv-ring");
+  assert.equal(button("gv_read_segments").disabled, true);
+  assert.equal(button("gv_ring_apply").disabled, true);
+  button("gv_ring_new").click();
+  assert.equal(ring.children[0]["data-color"], "#ffffff");
+  assert.equal(button("gv_ring_save").disabled, false);
+  assert.equal(button("gv_ring_apply").disabled, true);
+  assert.deepEqual(requests, []);
+  assert.deepEqual(calls, []);
+});
+
 test("effects limit previews to the qualified rate and selected light", () => {
   const { pages, calls, messages } = load();
   const [rate, duration, direction, first, second, play, save] = render(pages["gv-effects"], mainId);
