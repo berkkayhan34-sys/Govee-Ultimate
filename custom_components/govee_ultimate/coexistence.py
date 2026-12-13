@@ -469,25 +469,20 @@ class CoexistenceActions:
     async def _read_fixture_snapshot(self, entry: ConfigEntry, client):
         try:
             async with asyncio.timeout(_FIXTURE_QUERY_TIMEOUT):
-                state = await self._read_ble_status(client)
+                return await self._read_ble_status(
+                    client, retry=True, complete_ring=True
+                )
         except _BluetoothReadError, TimeoutError:
             await self._wait_for_fixture_advertisement(entry)
             try:
                 async with asyncio.timeout(_FIXTURE_QUERY_TIMEOUT):
-                    return await self._read_ble_status(client)
+                    return await self._read_ble_status(
+                        client, retry=True, complete_ring=True
+                    )
             except TimeoutError:
                 raise _BluetoothReadError(
                     "The H60A6 Bluetooth state query timed out."
                 ) from None
-        else:
-            if self._partial_static_ring(state):
-                try:
-                    async with asyncio.timeout(_FIXTURE_QUERY_TIMEOUT):
-                        await self._reopen_ring_session(client)
-                        return await self._read_ble_status(client)
-                except HomeAssistantError, TimeoutError:
-                    pass  # Return the partial observation without inventing zones.
-            return state
 
     async def _wait_for_fixture_advertisement(self, entry: ConfigEntry) -> None:
         address = (entry.data | entry.options).get("ble_address")

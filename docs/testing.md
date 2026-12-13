@@ -530,3 +530,12 @@ Home Assistant still timed out on Bluetooth. After power-off, a fresh
 LAN query confirmed the original off state, red color and 15% brightness.
 No segment colors or brightness values were written in either trial.
 The live ring write and release acceptance are still open.
+
+A later read-only comparison held a direct BlueZ connection while Home
+Assistant queried the fixture. Home Assistant received an incomplete or
+invalid status burst. In an isolated repeat without a Home Assistant
+query, BlueZ showed the GATT services resolved at the four- and
+eight-second samples, then showed the device disconnected at twelve
+seconds. No light or adapter settings were changed. A subsequent
+candidate retries incomplete diagnostic reads before requesting another
+scan, and checks all ring colors after a selected-segment edit.

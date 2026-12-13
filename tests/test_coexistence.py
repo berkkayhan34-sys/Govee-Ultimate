@@ -324,6 +324,21 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
     assert read.await_count == 7
     write.assert_not_awaited()
 
+    client.ble.async_query_status.reset_mock()
+    disconnect.reset_mock()
+    client.ble.async_query_status.side_effect = [[frame[:8]], [frame]]
+    recovered = await hass.services.async_call(
+        DOMAIN,
+        GET_FIXTURE_STATE,
+        {"entity_id": main.entity_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert recovered["on"] is False
+    assert client.ble.async_query_status.await_count == 2
+    disconnect.assert_awaited_once()
+    write.assert_not_awaited()
+
 
 @pytest.mark.parametrize("seen_on_scan", [False, True])
 @pytest.mark.parametrize("service", [GET_FIXTURE_STATE, GET_SEGMENT_STATE])
@@ -349,7 +364,7 @@ async def test_fixture_snapshot_uses_only_fresh_connectable_advertisements(
         ring_segments=[(70, (12, 32, 64))] * 12,
         center_rgb=None,
     )
-    misses = 2 if service == GET_SEGMENT_STATE else 1
+    misses = 2
     read = AsyncMock(side_effect=[asyncio.CancelledError()] * misses + [status])
     write = AsyncMock()
     radio = SimpleNamespace(
