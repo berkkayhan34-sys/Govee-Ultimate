@@ -491,3 +491,14 @@ segment reads also rejected incomplete data. After the phone app and
 its Bluetooth were turned off, a 32-second retry still produced an
 incomplete segment reply and then no fresh connectable advertisement.
 The test sent no light commands and the release acceptance remains open.
+
+Revision `95c60d6` passed
+[GitHub tests, Hassfest and HACS](https://github.com/berkkayhan34-sys/Govee-Ultimate/actions/runs/49176117908).
+Home Assistant passed its configuration check and restarted once. Two live
+Bluetooth reads both reported twelve ring segments and the center while
+the fixture was off. A 54-second power and ring trial then lost the
+connectable advertisement before it could confirm the powered-on baseline.
+Home Assistant reported off after the power restore action. No ring
+color or brightness commands were sent in that trial. A direct BlueZ scan
+saw the fixture, but Home Assistant's managed scan still timed out.
+The powered-on write and physical restoration checks remain open.
