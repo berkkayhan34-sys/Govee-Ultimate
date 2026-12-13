@@ -522,3 +522,11 @@ reports active connection failures for the UB500. A
 reports dropouts with the same firmware and a different peripheral.
 The next hardware test requires a second connectable adapter or proxy
 to distinguish the H60A6 path from the existing adapter.
+
+An approved USB adapter power cycle restored one complete status read.
+Home Assistant then lost Bluetooth connectivity again during the powered-on
+read. In a separate trial, the H60A6 confirmed power-on over LAN while
+Home Assistant still timed out on Bluetooth. After power-off, a fresh
+LAN query confirmed the original off state, red color and 15% brightness.
+No segment colors or brightness values were written in either trial.
+The live ring write and release acceptance are still open.
