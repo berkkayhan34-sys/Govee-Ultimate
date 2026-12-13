@@ -484,3 +484,10 @@ queries returned power and white temperature without a complete ring.
 The test stopped after 23 seconds and issued no power or color commands.
 Stable ring reads and a reversible color write in static RGB remain
 unverified. A stable release has not been published.
+
+In the next live trial, H60A6 reported power on, static RGB and 15%
+brightness, but did not return a complete ring or center. Two subsequent
+segment reads also rejected incomplete data. After the phone app and
+its Bluetooth were turned off, a 32-second retry still produced an
+incomplete segment reply and then no fresh connectable advertisement.
+The test sent no light commands and the release acceptance remains open.

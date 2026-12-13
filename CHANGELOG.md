@@ -14,4 +14,8 @@
 - Save and filter scene favorites separately for each light in the
   current Home Control browser.
 - Add administrator-only migration preview and single-light entity ID
-  handover. The pilot and public release are pending.
+  handover. The live pilot preserved the main entity IDs for two H80A4
+  lights and one H612F. The public release is pending.
+- Honor Home Assistant brightness and color transitions on LAN lights.
+- Show Govee cloud segment controls and switches for models that
+  advertise them.
