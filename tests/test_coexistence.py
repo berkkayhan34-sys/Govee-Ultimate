@@ -28,6 +28,7 @@ from custom_components.govee_ultimate.coexistence import (
     SAVE_RING,
     SET_RING_BRIGHTNESS,
     SET_SEGMENT,
+    SET_SEGMENTS,
     STOP_EFFECT,
 )
 from custom_components.govee_ultimate.const import DOMAIN
@@ -496,6 +497,79 @@ async def test_ring_design_checks_baseline_and_verifies_changed_colors(
             DOMAIN, APPLY_RING, request, blocking=True, return_response=True
         )
     assert write.await_count == 2
+
+
+@pytest.mark.parametrize("result", ["isolated", "neighbor", "incomplete"])
+async def test_ring_selection_requires_complete_readback(hass, result):
+    await _setup(hass)
+    entry = MockConfigEntry(domain=H60A6_PROVIDER, data={"sku": "H60A6"})
+    entry.add_to_hass(hass)
+    entry._async_set_state(hass, ConfigEntryState.LOADED, None)
+    light = er.async_get(hass).async_get_or_create(
+        "light", H60A6_PROVIDER, f"{entry.entry_id}_main", config_entry=entry
+    )
+    hass.states.async_set(light.entity_id, "on")
+    original_rgb = (8, 48, 20)
+    selected_rgb = (10, 20, 30)
+    before = [original_rgb] * 12
+    after = before.copy()
+    after[2] = selected_rgb
+    if result == "neighbor":
+        after[3] = selected_rgb
+    if result == "incomplete":
+        before.pop()
+
+    def status(colors):
+        return SimpleNamespace(
+            is_on=True,
+            color_temp_kelvin=0,
+            scene_code=None,
+            ring_segments=[(45, rgb) for rgb in colors],
+        )
+
+    read = AsyncMock(
+        side_effect=[
+            status(before),
+            status(before if result == "incomplete" else after),
+        ]
+    )
+    write = AsyncMock()
+    client = SimpleNamespace(
+        ble_enabled=True,
+        async_get_ble_status=read,
+        ble=SimpleNamespace(async_send_packets=write),
+    )
+    hass.data[H60A6_PROVIDER] = {
+        "coordinators": {entry.entry_id: SimpleNamespace(client=client)}
+    }
+
+    async def change():
+        await hass.services.async_call(
+            DOMAIN,
+            SET_SEGMENTS,
+            {
+                "entity_id": light.entity_id,
+                "confirm": True,
+                "segments": [3],
+                "rgb_color": list(selected_rgb),
+            },
+            blocking=True,
+        )
+
+    if result == "incomplete":
+        with pytest.raises(HomeAssistantError, match="all 12"):
+            await change()
+        write.assert_not_awaited()
+    else:
+        if result == "neighbor":
+            with pytest.raises(HomeAssistantError, match="did not confirm"):
+                await change()
+        else:
+            await change()
+        write.assert_awaited_once()
+        (packet,) = write.await_args.args[0]
+        assert packet[4:7] == bytes(selected_rgb)
+        assert packet[12:14] == b"\x04\x00"
 
 
 @pytest.mark.parametrize("neighbor_changed", [False, True])

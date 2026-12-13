@@ -789,26 +789,28 @@ class CoexistenceActions:
         indexes = {value - 1 for value in call.data["segments"]}
         rgb = tuple(call.data["rgb_color"])
         packet = segment_color(sum(1 << index for index in indexes), rgb)
-        self._reserve(entity_id)
+        stop = self._reserve(entity_id).stop
         try:
-            async with asyncio.timeout(12):
-                before = await client.async_get_ble_status(timeout=3)
+            async with asyncio.timeout(17):
+                before = await self._read_static_ring(client, retry=True)
+                expected = tuple(
+                    rgb if index in indexes else tuple(current)
+                    for index, (_, current) in enumerate(before.ring_segments)
+                )
                 if (
-                    before is None
-                    or not before.is_on
-                    or before.color_temp_kelvin
-                    or before.scene_code is not None
+                    stop.is_set()
+                    or self._target(entity_id) is not entry
+                    or self.bluetooth_client(entry) is not client
+                    or not self.hass.states.is_state(entity_id, STATE_ON)
                 ):
-                    raise HomeAssistantError("The H60A6 must be in static RGB mode.")
-                await client.ble.async_send_packets([packet])
-                after = await client.async_get_ble_status(timeout=3)
-                if (
-                    after is None
-                    or not after.is_on
-                    or len(after.ring_segments) != 12
-                    or any(
-                        tuple(after.ring_segments[index][1]) != rgb for index in indexes
+                    raise HomeAssistantError(
+                        "The H60A6 changed before the segment colors were sent."
                     )
+                await client.ble.async_send_packets([packet])
+                after = await self._read_static_ring(client, retry=True)
+                if (
+                    tuple(tuple(current) for _, current in after.ring_segments)
+                    != expected
                 ):
                     raise HomeAssistantError(
                         "The H60A6 did not confirm the requested ring segment colors."
