@@ -296,6 +296,13 @@ polling. The qualified preset stays at 5 fps. The follow-up took about
 12 seconds. The temporary integration and startup package were removed.
 The Home Assistant configuration check passed and Core served HTTP 200.
 
+## Legacy entity ID handover
+
+An in-process Home Assistant test records an identified legacy light,
+reloads Ultimate, and checks that adoption rejects conflicts. It then
+verifies that a light action sent through the old entity ID reaches the
+newly discovered replacement. The production migration pilot remains open.
+
 ## Stopping a preview
 
 The frontend stop action sends the selected light ID and confirmation.

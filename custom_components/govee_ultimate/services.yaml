@@ -3,6 +3,37 @@ migration_preview:
   name: Preview Govee migration candidates
   description: List possible replacements for legacy light entities without changing configuration or lights.
 
+migration_prepare:
+  name: Prepare a Govee light ID transfer
+  description: Record the identity of one legacy main light in private storage before removing it.
+  fields:
+    legacy_entity_id:
+      name: Existing legacy light
+      required: true
+      selector:
+        entity:
+          domain: light
+    confirm:
+      name: Confirm preparing this light and replacing any earlier plan
+      required: true
+      selector:
+        boolean:
+
+migration_adopt:
+  name: Adopt a prepared legacy light ID
+  description: Rename the verified Ultimate replacement after the old entity ID is free.
+  fields:
+    legacy_entity_id:
+      name: Prepared legacy light ID
+      required: true
+      selector:
+        text:
+    confirm:
+      name: Confirm renaming the Ultimate replacement
+      required: true
+      selector:
+        boolean:
+
 set_segment_color:
   name: Set H60A6 zone color over Bluetooth
   description: Send a ring or center color through the configured H60A6 Local Bluetooth connection.

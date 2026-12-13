@@ -13,5 +13,5 @@
   Save one design per light in Home Assistant and verify changes by Bluetooth.
 - Save and filter scene favorites separately for each light in the
   current Home Control browser.
-- Add an administrator-only migration preview for legacy light entities.
-  A supervised pilot and public release are pending.
+- Add administrator-only migration preview and single-light entity ID
+  handover. The pilot and public release are pending.

@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Read-only pilot migration report for Home Assistant administrators."""
+"""Inspect and transfer one verified LAN light identity at a time."""
 
+import asyncio
 from collections import Counter
 from collections.abc import Mapping
 
-from homeassistant.config_entries import ConfigEntry
+import voluptuous as vol
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.helpers.storage import Store
 
 from .cloud_actions import LAN_PROVIDER
 from .coexistence import H60A6_PROVIDER
@@ -16,26 +21,139 @@ from .const import DOMAIN
 from .core.lan_protocol import DEVICE_ID, SKU
 from .core.session import LightSession
 
-ACTION = "migration_preview"
+PREVIEW = "migration_preview"
+PREPARE = "migration_prepare"
+ADOPT = "migration_adopt"
+ACTIONS = (PREVIEW, PREPARE, ADOPT)
 LEGACY = frozenset({"govee", LAN_PROVIDER, "govee_light_local", H60A6_PROVIDER})
+_CONFIRMED_ID = vol.Schema(
+    {
+        vol.Required("legacy_entity_id"): cv.entity_id,
+        vol.Required("confirm"): vol.All(bool, vol.In([True])),
+    }
+)
+_RECORD = vol.Schema(
+    {
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("sku"): vol.Match(SKU.pattern + r"\Z"),
+        vol.Required("identity"): vol.Match(DEVICE_ID.pattern + r"\Z"),
+    }
+)
 
 
-def register_preview(
+def register_migration(
     hass: HomeAssistant, entry: ConfigEntry, devices: Mapping[str, LightSession]
 ) -> None:
-    """Report replacement candidates without editing entries, entities or lights."""
+    """Register the read-only preview and the confirmed single-light cutover."""
+    store: Store[dict[str, str]] = Store(
+        hass,
+        1,
+        f"{DOMAIN}.migration.{entry.entry_id}",
+        private=True,
+        atomic_writes=True,
+    )
+    lock = asyncio.Lock()
 
     async def preview(_call: ServiceCall) -> dict:
         return build_preview(hass, entry, devices)
 
+    async def prepare(call: ServiceCall) -> dict:
+        legacy_id = call.data["legacy_entity_id"]
+        async with lock:
+            registry = er.async_get(hass)
+            legacy = registry.async_get(legacy_id)
+            if legacy is None or legacy.domain != "light":
+                raise HomeAssistantError("Select an existing legacy light entity.")
+            identity, _ = _legacy_identity(hass, legacy)
+            if identity is None or _legacy_claims(hass, identity) != [legacy_id]:
+                raise HomeAssistantError(
+                    "The legacy light has no unambiguous supported LAN identity."
+                )
+            sku, fingerprint = identity
+            sessions = [
+                session
+                for key, session in devices.items()
+                if key.casefold() == fingerprint
+            ]
+            if len(sessions) > 1 or any(
+                session.discovery.sku != sku for session in sessions
+            ):
+                raise HomeAssistantError("The local identity or model is ambiguous.")
+            record = {"entity_id": legacy_id, "sku": sku, "identity": fingerprint}
+            try:
+                stored = await store.async_load()
+                if stored is not None:
+                    _RECORD(stored)
+                await store.async_save(record)
+                if await store.async_load() != record:
+                    raise OSError("Migration plan did not survive storage readback")
+            except Exception:
+                raise HomeAssistantError(
+                    "The migration could not be prepared in private storage."
+                ) from None
+            return {"legacy_entity_id": legacy_id, "status": "prepared"}
+
+    async def adopt(call: ServiceCall) -> dict:
+        legacy_id = call.data["legacy_entity_id"]
+        async with lock:
+            try:
+                stored = await store.async_load()
+                record = _RECORD(stored) if stored is not None else None
+            except Exception:
+                raise HomeAssistantError(
+                    "The prepared migration could not be loaded."
+                ) from None
+            if record is None or record["entity_id"] != legacy_id:
+                raise HomeAssistantError(
+                    "Prepare this legacy light before adopting its entity ID."
+                )
+            if entry.state is not ConfigEntryState.LOADED:
+                raise HomeAssistantError(
+                    "Govee Ultimate must be loaded before migration."
+                )
+            identity = (record["sku"], record["identity"])
+            registry = er.async_get(hass)
+            targets = _verified_targets(hass, entry, devices).get(identity, [])
+            if len(targets) != 1:
+                raise HomeAssistantError(
+                    "An unambiguous, online Ultimate replacement is required."
+                )
+            (replacement,) = targets
+            if _legacy_claims(hass, identity):
+                raise HomeAssistantError(
+                    "Remove the old light entity before adopting its ID."
+                )
+            if replacement == legacy_id:
+                return {"entity_id": legacy_id, "status": "already_adopted"}
+            if registry.async_is_registered(
+                legacy_id
+            ) or not hass.states.async_available(legacy_id):
+                raise HomeAssistantError("The old entity ID is still in use.")
+            try:
+                registry.async_update_entity(replacement, new_entity_id=legacy_id)
+            except ValueError:
+                raise HomeAssistantError(
+                    "Home Assistant rejected the entity ID transfer."
+                ) from None
+            return {"entity_id": legacy_id, "status": "adopted"}
+
     async_register_admin_service(
-        hass, DOMAIN, ACTION, preview, supports_response=SupportsResponse.ONLY
+        hass, DOMAIN, PREVIEW, preview, supports_response=SupportsResponse.ONLY
     )
+    for action, handler in ((PREPARE, prepare), (ADOPT, adopt)):
+        async_register_admin_service(
+            hass,
+            DOMAIN,
+            action,
+            handler,
+            schema=_CONFIRMED_ID,
+            supports_response=SupportsResponse.ONLY,
+        )
 
 
-def build_preview(
+def _verified_targets(
     hass: HomeAssistant, entry: ConfigEntry, devices: Mapping[str, LightSession]
-) -> dict:
+) -> dict[tuple[str, str], list[str]]:
     registry = er.async_get(hass)
     verified = {}
     for identity, session in devices.items():
@@ -55,34 +173,47 @@ def build_preview(
         ):
             key = (session.discovery.sku, identity.casefold())
             verified.setdefault(key, []).append(target_id)
+    return verified
 
+
+def _legacy_claims(hass: HomeAssistant, identity: tuple[str, str]) -> list[str]:
+    return [
+        legacy.entity_id
+        for legacy in er.async_get(hass).entities.values()
+        if legacy.platform == LAN_PROVIDER
+        and legacy.domain == "light"
+        and _legacy_identity(hass, legacy)[0] == identity
+    ]
+
+
+def build_preview(
+    hass: HomeAssistant, entry: ConfigEntry, devices: Mapping[str, LightSession]
+) -> dict:
+    registry = er.async_get(hass)
+    verified = _verified_targets(hass, entry, devices)
+    identities = {
+        legacy.entity_id: _legacy_identity(hass, legacy)
+        for legacy in registry.entities.values()
+        if legacy.platform in LEGACY and legacy.domain == "light"
+    }
+    claims = Counter(
+        identity for identity, _ in identities.values() if identity is not None
+    )
     rows = []
-    for legacy in registry.entities.values():
-        if legacy.platform not in LEGACY or legacy.domain != "light":
-            continue
-        identity, status = _legacy_identity(hass, legacy)
+    for legacy_id, (identity, status) in identities.items():
         replacement = None
         if identity is not None:
             matches = verified.get(identity, [])
-            if len(matches) == 1:
+            if claims[identity] > 1 or len(matches) > 1:
+                status = "ambiguous"
+            elif matches:
                 replacement = matches[0]
                 status = "candidate"
             else:
-                status = "ambiguous" if matches else "waiting_for_ultimate_light"
+                status = "waiting_for_ultimate_light"
         rows.append(
-            {
-                "entity_id": legacy.entity_id,
-                "replacement": replacement,
-                "status": status,
-            }
+            {"entity_id": legacy_id, "replacement": replacement, "status": status}
         )
-    claims = Counter(
-        row["replacement"] for row in rows if row["replacement"] is not None
-    )
-    for row in rows:
-        if claims[row["replacement"]] > 1:
-            row["replacement"] = None
-            row["status"] = "ambiguous"
     return {"lights": sorted(rows, key=lambda row: row["entity_id"])}
 
 

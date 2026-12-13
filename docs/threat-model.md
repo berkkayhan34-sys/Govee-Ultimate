@@ -68,7 +68,7 @@ Responses omit network addresses, device fingerprints, authentication
 material and private cloud catalogue contents. Account configuration
 flags are visible only to administrators.
 
-## Migration preview
+## Migration preview and entity ID handover
 
 Only a Home Assistant administrator can request the report. It reads the
 registry, configured LAN identity and visible Ultimate LAN state. The
@@ -77,3 +77,10 @@ fingerprints, credentials and addresses and performs no writes.
 Duplicate claims and unsupported providers require manual review.
 Govee LAN cannot authenticate a physical fixture, so a reported
 candidate does not authorize a cutover.
+
+The two handover actions require administrator authorization and explicit
+confirmation. Preparation stores one verified legacy identity privately.
+Adoption matches the stored model and LAN identity to exactly one online
+Ultimate light. It refuses a live legacy registration or an occupied ID
+and never deletes registry entries or sends device commands. The operator
+verifies the physical identity and retains the full backup before cutover.

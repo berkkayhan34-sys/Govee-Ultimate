@@ -37,13 +37,40 @@ owner before changing anything. If the old and new integrations cannot
 coexist on the listener, verify the proposed mapping before removing
 any registry entry. Stop if a required control or reference fails.
 
-The preview does not reserve or transfer entity IDs. Duplicated names
-do not prove a match and must not be used to pick a replacement.
+### Transfer one entity ID
+
+1. Choose a Govee Lights ++ main light from the preview. It may be
+   `waiting_for_ultimate_light` while the legacy provider owns UDP 4002.
+   Confirm its physical identity and keep the full backup before proceeding.
+2. While the old light is still registered, run
+   `govee_ultimate.migration_prepare` with its exact `legacy_entity_id` and
+   `confirm: true`. A new preparation replaces the previous single-light
+   plan. The plan survives a Home Assistant reload.
+3. During the supervised cutover, release the old provider's LAN listener,
+   remove the selected old light entity and wait for Ultimate to discover
+   the verified replacement. The actions do not disable integrations or
+   remove entities. If the old provider controls other lights, plan that
+   interruption and keep their registry entries until each cutover.
+4. Run `govee_ultimate.migration_adopt` with the same `legacy_entity_id`
+   and `confirm: true`. The action refuses an occupied ID, a missing
+   replacement or competing claims. A repeat of a successful adoption
+   reports the ID is already adopted. The private plan contains only the
+   selected entity ID, model and LAN identity. It contains no credentials.
+5. Verify the new entity under its original ID. Exercise its links from
+   dashboards, scripts and Home Control scenes before preparing the next
+   light. Device IDs may differ even though the entity ID is preserved.
+   Review automations that target device IDs separately.
+
+Both actions require a Home Assistant administrator. The transfer changes
+one registry name and sends no Govee commands.
 
 ## Rollback
 
-Stop using the Ultimate replacement, restore the old provider and its
-original entity ID, and confirm it again owns the expected transport.
+If no references have been changed, use the retained full backup for
+rollback. This restores the original registry and provider configuration
+together. For a manual rollback, free the reused entity ID by renaming or
+removing the Ultimate entity before restoring the old provider and its
+original ID. Confirm that the old provider again owns the expected transport.
 If its settings or registry references cannot be restored through
 Home Assistant, restore the pre-pilot full backup. Verify the original
 entity's device state and exercise its saved dashboard and automation
