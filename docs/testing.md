@@ -296,6 +296,14 @@ polling. The qualified preset stays at 5 fps. The follow-up took about
 12 seconds. The temporary integration and startup package were removed.
 The Home Assistant configuration check passed and Core served HTTP 200.
 
+## Stopping a preview
+
+The frontend stop action sends the selected light ID and confirmation.
+The Home Assistant test stops an active preview after one write and checks
+that stopping waits for a successful restoration readback. It also
+exercises mismatched readback and the no-preview case. Live verification
+of this stop action remains open.
+
 ## Optional cloud credentials
 
 A local-only hub starts without a repair issue. Requesting a cloud action

@@ -36,7 +36,7 @@ function element() {
   };
 }
 
-function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segments, segmentState, music, factory = false, ringDesign = false } = {}) {
+function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segments, segmentState, music, factory = false, ringDesign = false, stopEffect = false } = {}) {
   const pages = {};
   const calls = [];
   const opened = [];
@@ -47,6 +47,7 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
   const services = { play_effect: {} };
   let preset = null;
   if (factory) services.play_factory_scene = {};
+  if (stopEffect) services.stop_effect = {};
   const requests = [];
   const preferences = new Map();
   const messages = [];
@@ -120,6 +121,10 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
       if (action === "apply_ring_design") {
         calls.push([domain, action, JSON.parse(JSON.stringify(data))]);
         return { updated_segments: 3 };
+      }
+      if (action === "stop_effect") {
+        calls.push([domain, action, JSON.parse(JSON.stringify(data))]);
+        return { stopped: true, ring_restored: true };
       }
       if (action === "cloud_capabilities") return music;
       return { scenes: action === "list_local_scenes" ? catalogue : diy };
@@ -420,6 +425,17 @@ test("effects limit previews to the qualified rate and selected light", () => {
     entity_id: mainId, confirm: true, frames_per_second: 4, arm_delay_ms: 250, duration: 6,
     clockwise: false, palette: [[16, 32, 48], [64, 80, 96]],
   }]]);
+});
+
+test("the preview stop button addresses only the selected light and reports restoration", async () => {
+  const { pages, calls, messages } = load({ stopEffect: true });
+  const editor = render(pages["gv-effects"], mainId);
+  editor.find(control => control.textContent === "gv_stop_preview").click();
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, [["govee_ultimate", "stop_effect", {
+    entity_id: mainId, confirm: true,
+  }]]);
+  assert.deepEqual(messages, ["gv_stop_restored"]);
 });
 
 test("music respects the selected legacy light's advertised controls", async () => {

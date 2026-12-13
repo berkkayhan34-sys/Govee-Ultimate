@@ -4,7 +4,7 @@
 import asyncio
 import base64
 from binascii import Error as Base64Error
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import voluptuous as vol
@@ -33,6 +33,7 @@ LOAD_RING = "load_ring_design"
 PLAY_LOCAL_SCENE = "play_local_scene"
 LIST_LOCAL_SCENES = "list_local_scenes"
 PLAY_EFFECT = "play_effect"
+STOP_EFFECT = "stop_effect"
 
 
 def _channel(value: object) -> int:
@@ -95,12 +96,19 @@ def _load_ring_effect() -> RingEffect:
         return parse_ring_effect(file.read(1025))
 
 
+@dataclass(slots=True)
+class _Operation:
+    stop: asyncio.Event
+    done: asyncio.Future[dict[str, int | bool] | None]
+    preview: bool
+
+
 class CoexistenceActions:
     """Route explicit BLE writes and bounded previews to registered fixtures."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         self.hass = hass
-        self._active: dict[str, tuple[asyncio.Event, asyncio.Future]] = {}
+        self._active: dict[str, _Operation] = {}
         self._closing = False
 
     def _target(self, entity_id: str) -> ConfigEntry:
@@ -135,6 +143,14 @@ class CoexistenceActions:
             supports_response=SupportsResponse.OPTIONAL,
         )
 
+        async_register_admin_service(
+            self.hass,
+            DOMAIN,
+            STOP_EFFECT,
+            self._stop_effect,
+            schema=vol.Schema(_TARGET),
+            supports_response=SupportsResponse.ONLY,
+        )
         async_register_admin_service(
             self.hass, DOMAIN, SET_SEGMENTS, self._set_segments, schema=_SEGMENTS_SCHEMA
         )
@@ -205,24 +221,30 @@ class CoexistenceActions:
             PLAY_LOCAL_SCENE,
             LIST_LOCAL_SCENES,
             PLAY_EFFECT,
+            STOP_EFFECT,
         ):
             self.hass.services.async_remove(DOMAIN, action)
         active = tuple(self._active.values())
-        for stop, _ in active:
-            stop.set()
+        for operation in active:
+            operation.stop.set()
         if active:
-            await asyncio.gather(*(done for _, done in active))
+            await asyncio.gather(
+                *(asyncio.shield(operation.done) for operation in active)
+            )
 
-    def _reserve(self, entity_id: str) -> tuple[asyncio.Event, asyncio.Future]:
+    def _reserve(self, entity_id: str, *, preview: bool = False) -> _Operation:
         if self._closing or entity_id in self._active:
             raise HomeAssistantError("A Govee Ultimate action already owns this light.")
-        operation = (asyncio.Event(), asyncio.get_running_loop().create_future())
+        operation = _Operation(
+            asyncio.Event(), asyncio.get_running_loop().create_future(), preview
+        )
         self._active[entity_id] = operation
         return operation
 
-    def _release(self, entity_id: str) -> None:
-        _, done = self._active.pop(entity_id)
-        done.set_result(None)
+    def _release(
+        self, entity_id: str, result: dict[str, int | bool] | None = None
+    ) -> None:
+        self._active.pop(entity_id).done.set_result(result)
 
     async def _set_segment(self, call: ServiceCall) -> None:
         entity_id = call.data[ATTR_ENTITY_ID]
@@ -346,7 +368,7 @@ class CoexistenceActions:
             for index, (old, new) in enumerate(zip(baseline, colors, strict=True))
             if old != new
         )
-        stop, _ = self._reserve(entity_id)
+        stop = self._reserve(entity_id).stop
         writing = False
         try:
             async with asyncio.timeout(15):
@@ -541,6 +563,20 @@ class CoexistenceActions:
         finally:
             self._release(entity_id)
 
+    async def _stop_effect(self, call: ServiceCall) -> dict[str, bool]:
+        entity_id = call.data[ATTR_ENTITY_ID]
+        self._target(entity_id)
+        operation = self._active.get(entity_id)
+        if operation is None or not operation.preview:
+            return {"stopped": False, "ring_restored": False}
+        operation.stop.set()
+        result = await asyncio.shield(operation.done)
+        if result is None:
+            raise HomeAssistantError(
+                "The preview ended without confirming the original H60A6 ring."
+            )
+        return {"stopped": True, "ring_restored": bool(result["ring_restored"])}
+
     async def _play_effect(self, call: ServiceCall) -> dict[str, int | bool]:
         entity_id = call.data[ATTR_ENTITY_ID]
         entry = self._target(entity_id)
@@ -555,8 +591,9 @@ class CoexistenceActions:
             )
         client = self.bluetooth_client(entry)
 
-        stop, _ = self._reserve(entity_id)
+        stop = self._reserve(entity_id, preview=True).stop
         changed = False
+        result = None
 
         @callback
         def state_changed(event) -> None:
@@ -601,7 +638,10 @@ class CoexistenceActions:
                         break
                     await asyncio.sleep(0.25)
             if stop.is_set():
-                raise HomeAssistantError("The H60A6 changed before preview.")
+                if changed:
+                    raise HomeAssistantError("The H60A6 changed before preview.")
+                result = {"frames_sent": 0, "ring_restored": False}
+                return result
             if before is None:
                 raise HomeAssistantError(
                     "The H60A6 did not reply to the Bluetooth status query."
@@ -674,10 +714,11 @@ class CoexistenceActions:
                             raise HomeAssistantError(
                                 "The H60A6 did not confirm restoration of its original ring."
                             )
-            return {
+            result = {
                 "frames_sent": count,
                 "ring_restored": started_writing and not changed,
             }
+            return result
         except HomeAssistantError:
             raise
         except Exception:
@@ -688,4 +729,4 @@ class CoexistenceActions:
             unsubscribe()
             if timer is not None:
                 timer.cancel()
-            self._release(entity_id)
+            self._release(entity_id, result)

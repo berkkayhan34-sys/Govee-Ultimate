@@ -34,6 +34,22 @@ set_segment_color:
       selector:
         boolean:
 
+stop_effect:
+  name: Stop an H60A6 preview
+  description: Stop the selected light's running preview and wait for its original ring to be verified.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+    confirm:
+      name: Confirm stopping the preview
+      required: true
+      selector:
+        boolean:
+
 play_effect:
   name: Preview H60A6 moving point
   description: Run a bounded Bluetooth animation on a powered-on H60A6 in static RGB mode. The result includes frame count and ring restoration.

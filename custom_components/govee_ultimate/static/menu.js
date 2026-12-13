@@ -102,6 +102,12 @@
     gv_diy_error: "Could not load DIY scenes. Check the Govee Platform API key in Home Assistant.",
     gv_diy_confirm: "Play this DIY scene on the selected light?",
     gv_preview: "Preview moving point",
+    gv_stop_preview: "Stop preview",
+    gv_stop_confirm: "Stop the preview on this light?",
+    gv_stop_done: "Preview stopped.",
+    gv_stop_restored: "Preview stopped and original colors restored.",
+    gv_stop_idle: "There is no preview running on this light.",
+    gv_stop_failed: "The original ring could not be confirmed.",
     gv_empty: "No supported lights found.",
     gv_empty_scenes: "This light has no scene catalogue.",
     gv_categories_unavailable: "Scene categories are unavailable.",
@@ -193,6 +199,12 @@
     gv_diy_error: "DIY sahneleri yüklenemedi. Home Assistant'taki Govee Platform API anahtarını kontrol et.",
     gv_diy_confirm: "DIY sahnesi seçili ışıkta oynatılsın mı?",
     gv_preview: "Hareketli noktayı önizle",
+    gv_stop_preview: "Önizlemeyi durdur",
+    gv_stop_confirm: "Seçili ışığın önizlemesi durdurulsun mu?",
+    gv_stop_done: "Önizleme durdu.",
+    gv_stop_restored: "Önizleme durdu ve önceki renkler geri yüklendi.",
+    gv_stop_idle: "Bu ışıkta çalışan önizleme yok.",
+    gv_stop_failed: "Halkanın önceki renkleri doğrulanamadı.",
     gv_empty: "Desteklenen ışık bulunamadı.",
     gv_empty_scenes: "Bu ışığın sahne kataloğu yok.",
     gv_categories_unavailable: "Sahne kategorileri yüklenemedi.",
@@ -1109,6 +1121,23 @@
         palette: [colorValue(first), colorValue(second)].map(rgbChannels),
       });
     }));
+    if (hasService("stop_effect")) {
+      body.appendChild(controlButton("gv_stop_preview", () => {
+        HC.confirm(HC.t("gv_stop_confirm"), async () => {
+          if (!isH60A6Main(id) || !hasService("stop_effect")) return;
+          try {
+            const result = await HC.serviceResponse(domain, "stop_effect", {
+              entity_id: id, confirm: true,
+            });
+            const key = result.stopped
+              ? (result.ring_restored ? "gv_stop_restored" : "gv_stop_done") : "gv_stop_idle";
+            HC.toast(HC.t(key));
+          } catch {
+            HC.toast(HC.t("gv_stop_failed"));
+          }
+        });
+      }));
+    }
     if (HC.ui?.deviceSet && HC.ui?.deviceGet) {
       body.appendChild(controlButton("gv_save_preset", () => {
         const draft = read();

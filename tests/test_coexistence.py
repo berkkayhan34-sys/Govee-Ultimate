@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Exercise HA actions without a radio or live fixture."""
 
+import asyncio
 from errno import EADDRINUSE
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -22,6 +23,7 @@ from custom_components.govee_ultimate.coexistence import (
     PLAY_EFFECT,
     SAVE_RING,
     SET_SEGMENT,
+    STOP_EFFECT,
 )
 from custom_components.govee_ultimate.const import DOMAIN
 
@@ -313,6 +315,87 @@ async def test_preview_uses_explicit_palette_and_direction(
     effect = player.await_args.args[4]
     assert effect.clockwise is False
     assert effect.palette == ((16, 32, 48),)
+
+
+@pytest.mark.parametrize("restore_confirmed", [True, False])
+async def test_stop_effect_waits_for_ring_readback(
+    hass, monkeypatch, restore_confirmed
+):
+    await _setup(hass)
+    entry = MockConfigEntry(domain=H60A6_PROVIDER, data={"sku": "H60A6"})
+    entry.add_to_hass(hass)
+    entry._async_set_state(hass, ConfigEntryState.LOADED, None)
+    entity = er.async_get(hass).async_get_or_create(
+        "light", H60A6_PROVIDER, f"{entry.entry_id}_main", config_entry=entry
+    )
+    hass.states.async_set(entity.entity_id, "on", {"color_mode": "rgb"})
+    before = SimpleNamespace(
+        is_on=True,
+        scene_code=None,
+        color_temp_kelvin=0,
+        ring_segments=[(55, (4, 8, 16))] * 12,
+    )
+    preview_state = SimpleNamespace(
+        is_on=True,
+        scene_code=None,
+        color_temp_kelvin=0,
+        ring_segments=[(55, (25, 50, 75))] * 12,
+    )
+    read = AsyncMock(
+        side_effect=[
+            before,
+            preview_state,
+            before if restore_confirmed else preview_state,
+        ]
+    )
+    write = AsyncMock()
+    client = SimpleNamespace(
+        ble_enabled=True,
+        async_get_ble_status=read,
+        ble=SimpleNamespace(async_send_packets=write),
+    )
+    hass.data[H60A6_PROVIDER] = {
+        "coordinators": {entry.entry_id: SimpleNamespace(client=client)}
+    }
+    sent = asyncio.Event()
+
+    async def play(send, stop, rate, delay, effect):
+        await send([b"fixture frame"])
+        sent.set()
+        await stop.wait()
+        return 1
+
+    monkeypatch.setattr("custom_components.govee_ultimate.coexistence.play_ring", play)
+    request = {"entity_id": entity.entity_id, "confirm": True}
+
+    async def request_stop():
+        return await hass.services.async_call(
+            DOMAIN, STOP_EFFECT, request, blocking=True, return_response=True
+        )
+
+    assert await request_stop() == {"stopped": False, "ring_restored": False}
+    play_task = asyncio.create_task(
+        hass.services.async_call(
+            DOMAIN,
+            PLAY_EFFECT,
+            {**request, "duration": 3, "arm_delay_ms": 250},
+            blocking=True,
+            return_response=True,
+        )
+    )
+    async with asyncio.timeout(4):
+        await sent.wait()
+        if restore_confirmed:
+            assert await request_stop() == {"stopped": True, "ring_restored": True}
+            assert await play_task == {"frames_sent": 1, "ring_restored": True}
+        else:
+            with pytest.raises(HomeAssistantError, match="ended without confirming"):
+                await request_stop()
+            with pytest.raises(HomeAssistantError, match="did not confirm restoration"):
+                await play_task
+    assert read.await_count == 3
+    assert write.await_count == 2
+    assert await request_stop() == {"stopped": False, "ring_restored": False}
 
 
 async def test_light_action_requires_confirmation_and_resolves_provider(
