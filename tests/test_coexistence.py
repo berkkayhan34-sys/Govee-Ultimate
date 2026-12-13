@@ -3,6 +3,7 @@
 
 import asyncio
 from errno import EADDRINUSE
+from ipaddress import IPv6Address
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -28,6 +29,9 @@ from custom_components.govee_ultimate.coexistence import (
     STOP_EFFECT,
 )
 from custom_components.govee_ultimate.const import DOMAIN
+from custom_components.govee_ultimate.diagnostics import (
+    async_get_config_entry_diagnostics,
+)
 
 pytestmark = pytest.mark.usefixtures("isolate_govee_network")
 
@@ -56,6 +60,27 @@ async def test_port_conflict_keeps_actions_available(hass: HomeAssistant, monkey
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert not hass.services.has_service(DOMAIN, PLAY_EFFECT)
     assert not hass.services.has_service(DOMAIN, LIST_LOCAL_SCENES)
+
+
+async def test_ipv6_only_keeps_bluetooth_actions_without_binding(hass, monkeypatch):
+    component = "custom_components.govee_ultimate"
+    open_lan = AsyncMock()
+    monkeypatch.setattr(
+        f"{component}.async_get_enabled_source_ips",
+        AsyncMock(return_value=[IPv6Address("2001:db8::1")]),
+    )
+    monkeypatch.setattr(f"{component}.transports.lan.LanHub.open", open_lan)
+    entry = await _setup(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    assert not entry.runtime_data.lan_bound
+    open_lan.assert_not_awaited()
+    entry.runtime_data.start.assert_not_called()
+    assert hass.services.has_service(DOMAIN, GET_FIXTURE_STATE)
+    assert hass.services.has_service(DOMAIN, SET_RING_BRIGHTNESS)
+    assert await async_get_config_entry_diagnostics(hass, entry) == {
+        "lan_listener": "no_ipv4",
+        "devices": [],
+    }
 
 
 async def test_local_scene_metadata_excludes_transport_data(hass: HomeAssistant):

@@ -18,7 +18,7 @@ from .capabilities import register_capabilities
 from .const import DOMAIN
 from .migration import ACTIONS as MIGRATION_ACTIONS
 from .migration import register_migration
-from .runtime import GoveeConfigEntry, Runtime, load_temperature_ranges
+from .runtime import GoveeConfigEntry, LanListener, Runtime, load_temperature_ranges
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = (Platform.LIGHT, Platform.SENSOR)
@@ -57,21 +57,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> boo
         for address in await async_get_enabled_source_ips(hass)
         if isinstance(address, IPv4Address)
     )
-    if not interfaces:
-        raise ConfigEntryNotReady("No enabled IPv4 network interface for Govee LAN")
-
     ranges = await hass.async_add_executor_job(load_temperature_ranges)
     runtime = Runtime(hass, entry, interfaces, ranges)
-    try:
-        await runtime.hub.open()
-    except OSError as error:
-        if error.errno != EADDRINUSE:
-            raise ConfigEntryNotReady(
-                "Could not open the Govee LAN listener on UDP port 4002"
-            ) from None
-        runtime.lan_bound = False
-        _LOGGER.warning(
-            "UDP 4002 is occupied; Govee Ultimate actions will coexist without a LAN listener"
+    if interfaces:
+        try:
+            await runtime.hub.open()
+        except OSError as error:
+            if error.errno != EADDRINUSE:
+                raise ConfigEntryNotReady(
+                    "Could not open the Govee LAN listener on UDP port 4002"
+                ) from None
+            runtime.lan_listener = LanListener.OCCUPIED
+            _LOGGER.warning(
+                "UDP 4002 is occupied; Govee Ultimate actions will coexist without a LAN listener"
+            )
+        else:
+            runtime.lan_listener = LanListener.BOUND
+    else:
+        _LOGGER.info(
+            "No enabled IPv4 interfaces; Govee Ultimate will start without LAN"
         )
 
     entry.runtime_data = runtime

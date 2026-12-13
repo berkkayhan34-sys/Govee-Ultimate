@@ -6,6 +6,7 @@ import json
 import logging
 import random
 from collections.abc import Callable
+from enum import StrEnum
 from ipaddress import IPv4Address
 from pathlib import Path
 
@@ -23,6 +24,12 @@ MAX_DEVICES = 128
 CATALOGUE = Path(__file__).with_name("catalogue") / "skus.json"
 
 type GoveeConfigEntry = ConfigEntry[Runtime]
+
+
+class LanListener(StrEnum):
+    BOUND = "bound"
+    OCCUPIED = "occupied"
+    NO_IPV4 = "no_ipv4"
 
 
 def load_temperature_ranges() -> dict[str, tuple[int, int]]:
@@ -46,7 +53,7 @@ class Runtime:
     ) -> None:
         self.hub = LanHub(interfaces, self._discover)
         self.actions = CoexistenceActions(hass)
-        self.lan_bound = True
+        self.lan_listener = LanListener.NO_IPV4
         self.devices: dict[str, LightSession] = {}
         self.cloud = CloudActions(hass, entry, self.devices)
         self._addresses: dict[IPv4Address, str] = {}
@@ -55,6 +62,11 @@ class Runtime:
         self._ranges = ranges
         self._poll_task: asyncio.Task | None = None
         self._scan_failed = False
+
+    @property
+    def lan_bound(self) -> bool:
+        """Whether this entry owns the LAN listener."""
+        return self.lan_listener is LanListener.BOUND
 
     def temperature_range(self, sku: str) -> tuple[int, int]:
         """Use the published LAN range unless the SKU has a narrower range."""
