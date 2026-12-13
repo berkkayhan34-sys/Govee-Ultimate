@@ -325,8 +325,9 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
 
 
 @pytest.mark.parametrize("seen_on_scan", [False, True])
+@pytest.mark.parametrize("service", [GET_FIXTURE_STATE, GET_SEGMENT_STATE])
 async def test_fixture_snapshot_uses_only_fresh_connectable_advertisements(
-    hass, monkeypatch, seen_on_scan
+    hass, monkeypatch, seen_on_scan, service
 ):
     await _setup(hass)
     address = "02:00:00:00:00:01"
@@ -347,7 +348,8 @@ async def test_fixture_snapshot_uses_only_fresh_connectable_advertisements(
         ring_segments=[(70, (12, 32, 64))] * 12,
         center_rgb=None,
     )
-    read = AsyncMock(side_effect=[OSError("fixture disconnect"), status])
+    misses = 2 if service == GET_SEGMENT_STATE else 1
+    read = AsyncMock(side_effect=[asyncio.CancelledError()] * misses + [status])
     write = AsyncMock()
     radio = SimpleNamespace(
         ble_enabled=True,
@@ -359,19 +361,31 @@ async def test_fixture_snapshot_uses_only_fresh_connectable_advertisements(
     }
     hass.config.components.add("bluetooth")
     scanner_count = Mock(return_value=1)
-    active_scan = object()
+    unsubscribe = Mock()
+    listener = None
 
-    async def scan(source, accepts, matcher, mode, timeout):
+    def register(source, receive, target):
+        nonlocal listener
         assert source is hass
-        assert not accepts(SimpleNamespace(time=99.9))
-        assert matcher == {"address": address, "connectable": True}
-        assert mode is active_scan
+        assert target == address
+        listener = receive
+        return unsubscribe
+
+    async def scan(source, timeout):
+        assert source is hass
         assert timeout == 10
-        fresh = SimpleNamespace(time=100.1)
-        assert accepts(fresh)
+        payload = {1: b"unchanged"}
+        listener(
+            SimpleNamespace(time=99.9, connectable=True, manufacturer_data=payload)
+        )
+        listener(
+            SimpleNamespace(time=100.1, connectable=False, manufacturer_data=payload)
+        )
         if not seen_on_scan:
             raise TimeoutError
-        return fresh
+        listener(
+            SimpleNamespace(time=100.2, connectable=True, manufacturer_data=payload)
+        )
 
     monkeypatch.setattr(
         components,
@@ -379,8 +393,8 @@ async def test_fixture_snapshot_uses_only_fresh_connectable_advertisements(
         SimpleNamespace(
             MONOTONIC_TIME=lambda: 100,
             async_scanner_count=scanner_count,
-            async_process_advertisements=scan,
-            BluetoothScanningMode=SimpleNamespace(ACTIVE=active_scan),
+            async_register_advertisement_callback=register,
+            async_request_active_scan=scan,
         ),
         raising=False,
     )
@@ -388,20 +402,23 @@ async def test_fixture_snapshot_uses_only_fresh_connectable_advertisements(
     async def snapshot():
         return await hass.services.async_call(
             DOMAIN,
-            GET_FIXTURE_STATE,
+            service,
             {"entity_id": entity.entity_id},
             blocking=True,
             return_response=True,
         )
 
     if seen_on_scan:
-        assert (await snapshot())["brightness_pct"] == 70
-        assert read.await_count == 2
+        assert (await snapshot())["ring"] == [
+            {"rgb": [12, 32, 64], "brightness": 70}
+        ] * 12
+        assert read.await_count == misses + 1
     else:
         with pytest.raises(HomeAssistantError, match="No recent H60A6 advertisement"):
             await snapshot()
-        read.assert_awaited_once()
+        assert read.await_count == misses
     scanner_count.assert_called_once_with(hass, connectable=True)
+    unsubscribe.assert_called_once_with()
     write.assert_not_awaited()
 
 

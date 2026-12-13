@@ -49,6 +49,10 @@ PLAY_EFFECT = "play_effect"
 STOP_EFFECT = "stop_effect"
 
 
+class _BluetoothReadError(HomeAssistantError):
+    """An H60A6 status query returned no usable observation."""
+
+
 def _channel(value: object) -> int:
     if type(value) is not int or not 0 <= value <= 255:
         raise vol.Invalid("Expected an RGB channel from 0 to 255")
@@ -371,6 +375,12 @@ class CoexistenceActions:
                     incomplete_burst = sample is None
                 else:
                     sample = await client.async_get_ble_status(timeout=3)
+            except asyncio.CancelledError:
+                # The provider cancels its response future when the link drops.
+                # A cancellation requested on this service task must propagate.
+                if asyncio.current_task().cancelling():
+                    raise
+                continue
             except Exception:
                 continue
             if sample is None:
@@ -380,10 +390,10 @@ class CoexistenceActions:
                 break
         if state is None:
             if incomplete_burst:
-                raise HomeAssistantError(
+                raise _BluetoothReadError(
                     "The H60A6 returned an incomplete or invalid Bluetooth status burst."
                 )
-            raise HomeAssistantError(
+            raise _BluetoothReadError(
                 "The H60A6 did not return a Bluetooth segment status."
             )
         return state
@@ -457,20 +467,17 @@ class CoexistenceActions:
         }
 
     async def _read_fixture_snapshot(self, entry: ConfigEntry, client):
-        address = (entry.data | entry.options).get("ble_address")
         try:
             async with asyncio.timeout(_FIXTURE_QUERY_TIMEOUT):
                 state = await self._read_ble_status(client)
-        except HomeAssistantError, TimeoutError:
-            # Only the explicitly requested diagnostic probe may ask for a scan.
-            # Brightness and scene writes do not use this reconnect path.
-            if (
-                not isinstance(address, str)
-                or _BLE_ADDRESS.fullmatch(address) is None
-                or _BLUETOOTH_DOMAIN not in self.hass.config.components
-            ):
-                raise HomeAssistantError(
-                    "The H60A6 Bluetooth state could not be read."
+        except _BluetoothReadError, TimeoutError:
+            await self._wait_for_fixture_advertisement(entry)
+            try:
+                async with asyncio.timeout(_FIXTURE_QUERY_TIMEOUT):
+                    return await self._read_ble_status(client)
+            except TimeoutError:
+                raise _BluetoothReadError(
+                    "The H60A6 Bluetooth state query timed out."
                 ) from None
         else:
             if self._partial_static_ring(state):
@@ -482,8 +489,16 @@ class CoexistenceActions:
                     pass  # Return the partial observation without inventing zones.
             return state
 
-        # The running Bluetooth integration has already loaded the module and
-        # its platform requirements. LAN-only installations never import it.
+    async def _wait_for_fixture_advertisement(self, entry: ConfigEntry) -> None:
+        address = (entry.data | entry.options).get("ble_address")
+        if (
+            not isinstance(address, str)
+            or _BLE_ADDRESS.fullmatch(address) is None
+            or _BLUETOOTH_DOMAIN not in self.hass.config.components
+        ):
+            raise _BluetoothReadError("The H60A6 Bluetooth state could not be read.")
+
+        # Only explicit state reads request an active scan.
         from homeassistant.components import bluetooth
 
         if not bluetooth.async_scanner_count(self.hass, connectable=True):
@@ -491,25 +506,36 @@ class CoexistenceActions:
                 "Home Assistant has no connectable Bluetooth scanner."
             )
         started = bluetooth.MONOTONIC_TIME()
+        heard = self.hass.loop.create_future()
+
+        @callback
+        def advertisement(info) -> None:
+            if info.connectable and info.time >= started and not heard.done():
+                heard.set_result(None)
+
+        # A fixed advertisement payload still proves the fixture is reachable.
+        # The discovery callback only emits changes, so it can miss these packets.
+        unsubscribe = bluetooth.async_register_advertisement_callback(
+            self.hass, advertisement, address.upper()
+        )
+        scan = self.hass.async_create_task(
+            bluetooth.async_request_active_scan(self.hass, _FIXTURE_SCAN_SECONDS)
+        )
         try:
-            await bluetooth.async_process_advertisements(
-                self.hass,
-                lambda info: info.time >= started,
-                {"address": address.upper(), "connectable": True},
-                bluetooth.BluetoothScanningMode.ACTIVE,
-                _FIXTURE_SCAN_SECONDS,
-            )
+            async with asyncio.timeout(_FIXTURE_SCAN_SECONDS):
+                await asyncio.wait((heard, scan), return_when=asyncio.FIRST_COMPLETED)
+                if scan.done():
+                    scan.result()
+                await heard
         except TimeoutError:
             raise HomeAssistantError(
                 "No recent H60A6 advertisement reached a connectable Home Assistant scanner."
             ) from None
-        try:
-            async with asyncio.timeout(_FIXTURE_QUERY_TIMEOUT):
-                return await self._read_ble_status(client)
-        except TimeoutError:
-            raise HomeAssistantError(
-                "The H60A6 Bluetooth state query timed out."
-            ) from None
+        finally:
+            unsubscribe()
+            heard.cancel()
+            scan.cancel()
+            await asyncio.gather(scan, return_exceptions=True)
 
     async def _get_segment_state(self, call: ServiceCall) -> dict:
         entity_id = call.data[ATTR_ENTITY_ID]
@@ -518,8 +544,16 @@ class CoexistenceActions:
         cached = self.hass.states.get(entity_id)
         self._reserve(entity_id)
         try:
-            async with asyncio.timeout(12):
-                state = await self._read_static_ring(client, retry=True)
+            try:
+                async with asyncio.timeout(_FIXTURE_QUERY_TIMEOUT):
+                    state = await self._read_static_ring(client, retry=True)
+            except _BluetoothReadError, TimeoutError:
+                if _BLUETOOTH_DOMAIN not in self.hass.config.components:
+                    raise
+                await self._wait_for_fixture_advertisement(entry)
+                async with asyncio.timeout(_FIXTURE_QUERY_TIMEOUT):
+                    state = await self._read_static_ring(client, retry=True)
+            async with asyncio.timeout(_FIXTURE_QUERY_TIMEOUT):
                 if (
                     cached is not None
                     and cached.state != STATE_ON

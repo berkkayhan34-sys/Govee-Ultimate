@@ -76,6 +76,12 @@ ring power flags in bit zero of the first and second bytes. Tag `A5` groups
 Use the group number to place each group and require every ring group from
 one complete response before verifying or changing a static ring design.
 
+For recovery, subscribe to the fixture's individual advertisements using
+Home Assistant's [Bluetooth API](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/bluetooth/api.py).
+The discovery callback can suppress repeated payloads. A fresh connectable
+advertisement with the same contents is enough to retry the status query.
+An advertisement alone never supplies fixture power, segment, or color state.
+
 The [H60A6 Local protocol reference](https://github.com/steku/govee-h60a6-local/blob/main/custom_components/govee_h60a6_local/protocol.py)
 documents the separate brightness frame. It starts with `33 05 15 02`,
 followed by one percentage byte at offset 4 and a little-endian mask at
