@@ -146,6 +146,8 @@ class Runtime:
 
     async def close(self) -> None:
         """Stop polls and release the UDP listener."""
+        for device in self.devices.values():
+            device.disconnect()
         self.hub.close()
         if self._poll_task is not None:
             self._poll_task.cancel()

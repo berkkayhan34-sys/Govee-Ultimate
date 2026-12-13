@@ -7,8 +7,10 @@ from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_COLOR_TEMP_KELVIN,
     ATTR_RGB_COLOR,
+    ATTR_TRANSITION,
     ColorMode,
     LightEntity,
+    LightEntityFeature,
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -42,6 +44,7 @@ class GoveeLight(GoveeEntity, LightEntity):
 
     _attr_name = None
     _attr_supported_color_modes = {ColorMode.RGB, ColorMode.COLOR_TEMP}
+    _attr_supported_features = LightEntityFeature.TRANSITION
 
     def __init__(self, session: LightSession, white_range: tuple[int, int]) -> None:
         super().__init__(session)
@@ -100,14 +103,14 @@ class GoveeLight(GoveeEntity, LightEntity):
             )
         except ValueError as error:
             raise HomeAssistantError(str(error)) from None
-        await self._apply(intent)
+        await self._apply(intent, kwargs.get(ATTR_TRANSITION))
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._apply(Intent(on=False))
+        await self._apply(Intent(on=False), kwargs.get(ATTR_TRANSITION))
 
-    async def _apply(self, intent: Intent) -> None:
+    async def _apply(self, intent: Intent, transition: float | None) -> None:
         try:
-            await self.session.apply(intent)
+            await self.session.apply(intent, transition=transition)
         except UnsafeLanPowerOffError:
             raise HomeAssistantError(
                 "LAN power-off is blocked for H60A6 with Wi-Fi firmware below 1.00.49 "

@@ -435,3 +435,16 @@ An independent discovery matched both H80A4 stored hardware fingerprints,
 and the H612F answered at its configured address with the expected model.
 Reference inspection found existing configuration or dashboard references
 to all three main entities. The live port and entity handover remain open.
+
+A later local adapter scan saw H60A6 signal updates. A targeted reload of
+the existing H60A6 integration completed without restarting Home Assistant.
+The retry stopped after 26 seconds because the managed scanner still had
+no connectable advertisement. No control packets were sent by the test.
+
+Migration inspection found a script that turns on a legacy LAN light with
+RGB, brightness, and a two-second transition. Home Assistant strips that
+parameter when the entity lacks the transition feature flag. The new
+native transition tests cover intermediate RGB and brightness frames,
+verified completion, an interrupting power-off, and brightness restoration
+on explicit turn-on after a fade-out. Native transition behavior on the
+physical LAN devices remains to be verified before handover.

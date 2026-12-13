@@ -46,6 +46,9 @@ Control scene that uses it. Record the original ID, config entry and UDP
 owner before changing anything. If the old and new integrations cannot
 coexist on the listener, verify the proposed mapping before removing
 any registry entry. Stop if a required control or reference fails.
+For automations or scripts that pass `transition`, exercise the
+transition on the native replacement as part of the compatibility check.
+The entity ID alone cannot preserve behavior for unsupported attributes.
 
 ### Transfer one entity ID
 

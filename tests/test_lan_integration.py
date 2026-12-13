@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Drive the Home Assistant light platform using a fake LAN boundary."""
 
+import json
 from ipaddress import IPv4Address
 from unittest.mock import AsyncMock, Mock
 
@@ -64,3 +65,32 @@ async def test_discovery_and_light_services(hass: HomeAssistant, monkeypatch) ->
     await runtime.poll()
     assert (state := hass.states.get(entity_id)) is not None
     assert state.state == STATE_ON
+
+    monkeypatch.setattr(
+        "custom_components.govee_ultimate.core.session.TRANSITION_INTERVAL", 0.01
+    )
+    monkeypatch.setattr(
+        "custom_components.govee_ultimate.core.session.COMMAND_SPACING", 0
+    )
+    faded = LightState(True, 30, (100, 110, 120), 0)
+    monkeypatch.setattr(runtime.hub, "read", AsyncMock(side_effect=[on, faded]))
+    send = Mock()
+    monkeypatch.setattr(runtime.hub, "send", send)
+    await hass.services.async_call(
+        LIGHT_DOMAIN,
+        "turn_on",
+        {
+            "entity_id": entity_id,
+            "transition": 0.05,
+            "brightness_pct": 30,
+            "rgb_color": [100, 110, 120],
+        },
+        blocking=True,
+    )
+    commands = [json.loads(call.args[1])["msg"] for call in send.call_args_list]
+    levels = [
+        frame["data"]["value"] for frame in commands if frame["cmd"] == "brightness"
+    ]
+    assert levels[0] == 50 and levels[-1] == 30
+    assert any(30 < level < 50 for level in levels)
+    assert hass.states.get(entity_id).attributes["rgb_color"] == (100, 110, 120)

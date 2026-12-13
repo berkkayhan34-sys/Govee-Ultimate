@@ -14,6 +14,13 @@ changed endpoint supersedes them. UDP status has no request identifier.
 The integration reports timeouts and confirmation failures without
 inventing device state.
 
+An explicit Home Assistant light transition uses paced absolute LAN
+commands, starting from a fresh device reply. Frames interpolate the
+requested brightness and color and the final state is verified. A newer
+request wakes and cancels the earlier transition. A finished fade-out
+retains the previous brightness for the next explicit turn-on during
+the current integration session.
+
 ## Planned boundaries
 
 - `core/` owns packet encoding and decoding, state ordering, capability

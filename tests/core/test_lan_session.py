@@ -40,6 +40,58 @@ class TestLanSession(unittest.IsolatedAsyncioTestCase):
             Discovery("1F:80:C5:32:32:36:72:4E", sku, host, firmware), lan
         )
 
+    async def test_rgb_transition_sends_intermediate_levels_then_confirms(self):
+        target = LightState(True, 30, (30, 60, 90), 0)
+        lan = FakeLan(ON, target)
+        light = self.session(lan)
+        with patch("core.session.TRANSITION_INTERVAL", 0.005):
+            await light.apply(
+                Intent(on=True, brightness=30, rgb=(30, 60, 90)), transition=0.02
+            )
+        levels = [
+            data["data"]["value"] for _, data in lan.sent if data["cmd"] == "brightness"
+        ]
+        self.assertEqual(levels, [70, 60, 50, 40, 30])
+        colors = [
+            data["data"]["color"] for _, data in lan.sent if data["cmd"] == "colorwc"
+        ]
+        self.assertIn({"r": 20, "g": 40, "b": 60}, colors)
+        self.assertFalse(any(data["cmd"] == "turn" for _, data in lan.sent))
+        self.assertEqual(light.state, target)
+
+    async def test_off_interrupts_a_transition_without_replaying_power(self):
+        start = LightState(False, 70, (10, 20, 30), 0)
+        sent_first = asyncio.Event()
+        lan = FakeLan(start, OFF)
+        send = lan.send
+
+        def notice_send(host, packet):
+            send(host, packet)
+            sent_first.set()
+
+        lan.send = notice_send
+        light = self.session(lan)
+        fade = asyncio.create_task(
+            light.apply(Intent(on=True, brightness=70), transition=3)
+        )
+        await sent_first.wait()
+        await light.apply(Intent(on=False))
+        await fade
+        power = [data["data"]["value"] for _, data in lan.sent if data["cmd"] == "turn"]
+        self.assertEqual(power, [1, 0])
+        self.assertEqual(lan.sent[-1][1]["cmd"], "turn")
+        self.assertEqual(light.state, OFF)
+
+    async def test_fade_off_restores_the_previous_level_only_on_explicit_on(self):
+        dim_off = LightState(False, 1, ON.rgb, 0)
+        lan = FakeLan(ON, dim_off, ON)
+        light = self.session(lan)
+        await light.apply(Intent(on=False), transition=0.01)
+        self.assertEqual(lan.sent[-1][1], {"cmd": "turn", "data": {"value": 0}})
+        await light.apply(Intent(on=True))
+        self.assertEqual(lan.sent[-1][1], {"cmd": "brightness", "data": {"value": 70}})
+        self.assertEqual(light.state, ON)
+
     async def test_late_on_poll_never_replays_on(self):
         read_started = asyncio.Event()
         release_read = asyncio.Event()
