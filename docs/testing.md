@@ -359,6 +359,15 @@ zones when the fixture is off or in white mode. An incomplete ring is
 reported as null. It sends no light commands and can capture a fixture
 snapshot before temporary hardware tests.
 
+On 2026-12-13, revision `b65c52b` loaded on the test installation. The
+first off-state query timed out. After a short Bluetooth scan found the
+configured fixture, a new read returned all 12 ring entries and the
+center. Power was off. The fixture reported a retained scene code of
+100, absent from both the installed scene catalogue and the public
+H60A6 app catalogue. Since the original scene could not be identified
+for restoration, that run sent no light changes. A known static RGB
+baseline is still required for the color and per-segment dimming test.
+
 The per-segment dimming tests check exact plaintext bytes and mask, skip
 selected positions that are already at the desired level, reject off
 targets and reject an unexpected change to an unselected segment.
