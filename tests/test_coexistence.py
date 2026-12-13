@@ -156,8 +156,11 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
         async_get_ble_status=read,
         ble=SimpleNamespace(async_send_packets=write),
     )
+    refresh = AsyncMock(side_effect=lambda: hass.states.async_set(main.entity_id, "on"))
     hass.data[H60A6_PROVIDER] = {
-        "coordinators": {entry.entry_id: SimpleNamespace(client=client)}
+        "coordinators": {
+            entry.entry_id: SimpleNamespace(client=client, async_refresh_status=refresh)
+        }
     }
 
     async def snapshot():
@@ -170,10 +173,24 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
         )
 
     hass.states.async_set(main.entity_id, "off")
-    with pytest.raises(HomeAssistantError, match="Turn on"):
+    status.is_on = False
+    with pytest.raises(HomeAssistantError, match="static RGB"):
         await snapshot()
-    read.assert_not_awaited()
-    hass.states.async_set(main.entity_id, "on")
+    read.assert_awaited_once()
+    refresh.assert_not_awaited()
+
+    status.is_on = True
+    incomplete = SimpleNamespace(**vars(status))
+    incomplete.ring_segments = status.ring_segments[:4]
+    read.reset_mock(side_effect=True)
+    read.side_effect = [incomplete, status]
+    result = await snapshot()
+    assert len(result["ring"]) == 12
+    assert read.await_count == 2
+    refresh.assert_awaited_once()
+    assert hass.states.is_state(main.entity_id, "on")
+
+    read.reset_mock(side_effect=True)
     read.side_effect = [OSError("fixture link disconnected"), status]
     result = await snapshot()
     assert read.await_count == 2
@@ -191,7 +208,7 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
     status.ring_segments.pop()
     with pytest.raises(HomeAssistantError, match="all 12"):
         await snapshot()
-    assert read.await_count == 5
+    assert read.await_count == 6
     status.is_on = False
     status.color_temp_kelvin = 4000
     hass.states.async_set(main.entity_id, "off")
@@ -211,7 +228,7 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
         "ring": None,
         "center": {"on": True, "rgb": [8, 16, 28]},
     }
-    assert read.await_count == 6
+    assert read.await_count == 7
     write.assert_not_awaited()
 
 

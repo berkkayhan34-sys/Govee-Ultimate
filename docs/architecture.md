@@ -50,6 +50,10 @@ for writes and readback. It accepts only a powered-on static RGB ring,
 stops on a main-light state change and verifies the restored segment
 values when the light was not changed externally. It does not send power
 commands. The provider still owns the light state.
+An explicit ring read can recover from an outdated off state. Ultimate
+checks a complete, powered-on static RGB sample before asking the
+provider's Bluetooth refresh to publish its own current light state.
+Ring writes still require both a powered-on entity and live static RGB.
 
 ## Capability discovery
 

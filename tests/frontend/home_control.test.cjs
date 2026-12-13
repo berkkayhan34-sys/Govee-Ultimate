@@ -411,7 +411,7 @@ test("the ring designer is visible and can start an offline draft without readin
   );
   const button = key => toolbar.children.find(element => element.textContent === key);
   const ring = designer.find(element => element.className === "gv-ring-canvas");
-  assert.equal(button("gv_read_segments").disabled, true);
+  assert.equal(button("gv_read_segments").disabled, false);
   assert.equal(button("gv_ring_apply").disabled, true);
   const slices = ring.children.filter(element => element.className === "gv-sector");
   assert.equal(slices.length, 12);

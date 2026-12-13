@@ -350,17 +350,28 @@ class CoexistenceActions:
         provider = self.hass.data.get(H60A6_PROVIDER, {})
         return provider.get("coordinators", {}).get(entry.entry_id)
 
-    async def _read_ble_status(self, client, *, retry: bool = False):
+    async def _read_ble_status(
+        self, client, *, retry: bool = False, complete_ring: bool = False
+    ):
         # The provider closes a failed Bluetooth session before raising.
         # One new read can recover a disconnect without replaying a light command.
         attempts = 2 if retry else 1
         state = None
         for _ in range(attempts):
             try:
-                state = await client.async_get_ble_status(timeout=3)
+                sample = await client.async_get_ble_status(timeout=3)
             except Exception:
                 continue
-            if state is not None:
+            if sample is None:
+                continue
+            state = sample
+            if (
+                not complete_ring
+                or not state.is_on
+                or state.color_temp_kelvin
+                or state.scene_code is not None
+                or len(state.ring_segments) == RING_SEGMENTS
+            ):
                 break
         if state is None:
             raise HomeAssistantError(
@@ -369,7 +380,7 @@ class CoexistenceActions:
         return state
 
     async def _read_static_ring(self, client, *, retry: bool = False):
-        state = await self._read_ble_status(client, retry=retry)
+        state = await self._read_ble_status(client, retry=retry, complete_ring=True)
         if not state.is_on or state.color_temp_kelvin or state.scene_code is not None:
             raise HomeAssistantError("The H60A6 must be in static RGB mode.")
         if len(state.ring_segments) != RING_SEGMENTS:
@@ -410,7 +421,7 @@ class CoexistenceActions:
         address = (entry.data | entry.options).get("ble_address")
         try:
             async with asyncio.timeout(_FIXTURE_QUERY_TIMEOUT):
-                return await self._read_ble_status(client)
+                state = await self._read_ble_status(client)
         except HomeAssistantError, TimeoutError:
             # Only the explicitly requested diagnostic probe may ask for a scan.
             # Brightness and scene writes do not use this reconnect path.
@@ -422,6 +433,19 @@ class CoexistenceActions:
                 raise HomeAssistantError(
                     "The H60A6 Bluetooth state could not be read."
                 ) from None
+        else:
+            if (
+                state.is_on
+                and not state.color_temp_kelvin
+                and state.scene_code is None
+                and len(state.ring_segments) != RING_SEGMENTS
+            ):
+                try:
+                    async with asyncio.timeout(_FIXTURE_QUERY_TIMEOUT):
+                        return await self._read_ble_status(client)
+                except HomeAssistantError, TimeoutError:
+                    pass  # Return the partial observation without inventing zones.
+            return state
 
         # The running Bluetooth integration has already loaded the module and
         # its platform requirements. LAN-only installations never import it.
@@ -456,12 +480,24 @@ class CoexistenceActions:
         entity_id = call.data[ATTR_ENTITY_ID]
         entry = self._target(entity_id)
         client = self.bluetooth_client(entry)
-        if not self.hass.states.is_state(entity_id, STATE_ON):
-            raise HomeAssistantError("Turn on the H60A6 to read its segments.")
+        cached = self.hass.states.get(entity_id)
         self._reserve(entity_id)
         try:
-            async with asyncio.timeout(9):
+            async with asyncio.timeout(12):
                 state = await self._read_static_ring(client, retry=True)
+                if (
+                    cached is not None
+                    and cached.state != STATE_ON
+                    and self.hass.states.get(entity_id) is cached
+                    and self._target(entity_id) is entry
+                ):
+                    # The provider's regular poll only reads LAN. Its explicit
+                    # refresh can publish a Bluetooth observation for the light.
+                    refresh = getattr(
+                        self._coordinator(entry), "async_refresh_status", None
+                    )
+                    if callable(refresh):
+                        await refresh()
         except HomeAssistantError:
             raise
         except Exception:

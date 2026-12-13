@@ -914,7 +914,7 @@
       addText(body, HC.t("gv_unavailable"));
       return;
     }
-    const instructions = addText(body, HC.isOn(id) ? "" : HC.t("gv_ring_off"));
+    const instructions = addText(body, HC.t("gv_ring_off"));
     instructions.hidden = HC.isOn(id);
     const ring = document.createElement("div");
     ring.className = "gv-ring-canvas";
@@ -1072,9 +1072,10 @@
       gradient.disabled = !editing || selected.size < 2;
       copy.disabled = !editing || selected.size !== 1;
       mirror.disabled = !editing;
-      refresh.disabled = busy || !available();
+      refresh.disabled = busy || !canDesignRing(id);
       apply.disabled = !editing || !available() || !baseline ||
         draft.every((rgb, index) => rgbHex(rgb) === rgbHex(baseline[index]));
+      instructions.hidden = HC.isOn(id);
       if (save) save.disabled = !editing;
       if (load) load.disabled = busy;
       pieces.forEach((piece, index) => {
@@ -1108,7 +1109,7 @@
     }
 
     function refreshRing() {
-      if (!available()) return;
+      if (!canDesignRing(id)) return;
       void run(async () => {
         const response = await HC.serviceResponse(domain, "get_segment_state", { entity_id: id });
         const colors = Array.isArray(response?.ring) ? response.ring.map((segment) => segment?.rgb) : null;
@@ -1122,7 +1123,7 @@
     }
 
     update();
-    refreshRing();
+    if (available()) refreshRing();
   });
 
   HC.registerPage(effectPage, "gv_effects", "lights", (body, id) => {
