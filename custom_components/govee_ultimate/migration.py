@@ -11,6 +11,7 @@ from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.storage import Store
@@ -25,7 +26,9 @@ PREVIEW = "migration_preview"
 PREPARE = "migration_prepare"
 ADOPT = "migration_adopt"
 ACTIONS = (PREVIEW, PREPARE, ADOPT)
-LEGACY = frozenset({"govee", LAN_PROVIDER, "govee_light_local", H60A6_PROVIDER})
+CORE_LAN_PROVIDER = "govee_light_local"
+LAN_PROVIDERS = frozenset({LAN_PROVIDER, CORE_LAN_PROVIDER})
+LEGACY = LAN_PROVIDERS | {"govee", H60A6_PROVIDER}
 _CONFIRMED_ID = vol.Schema(
     {
         vol.Required("legacy_entity_id"): cv.entity_id,
@@ -180,7 +183,7 @@ def _legacy_claims(hass: HomeAssistant, identity: tuple[str, str]) -> list[str]:
     return [
         legacy.entity_id
         for legacy in er.async_get(hass).entities.values()
-        if legacy.platform == LAN_PROVIDER
+        if legacy.platform in LAN_PROVIDERS
         and legacy.domain == "light"
         and _legacy_identity(hass, legacy)[0] == identity
     ]
@@ -222,13 +225,26 @@ def _legacy_identity(
 ) -> tuple[tuple[str, str] | None, str]:
     if legacy.platform == H60A6_PROVIDER:
         return None, "bluetooth_provider_required"
-    if legacy.platform != LAN_PROVIDER or legacy.config_entry_id is None:
+    if legacy.platform not in LAN_PROVIDERS or legacy.config_entry_id is None:
         return None, "manual_review"
     config = hass.config_entries.async_get_entry(legacy.config_entry_id)
-    if config is None or config.domain != LAN_PROVIDER:
+    if config is None or config.domain != legacy.platform:
         return None, "manual_review"
-    identity = config.data.get("lan_device_id")
-    sku = config.data.get("lan_sku")
+    if legacy.platform == CORE_LAN_PROVIDER:
+        device = (
+            dr.async_get(hass).async_get(legacy.device_id) if legacy.device_id else None
+        )
+        if (
+            device is None
+            or config.entry_id not in device.config_entries
+            or (CORE_LAN_PROVIDER, legacy.unique_id) not in device.identifiers
+        ):
+            return None, "manual_review"
+        identity = legacy.unique_id
+        sku = device.model_id
+    else:
+        identity = config.data.get("lan_device_id")
+        sku = config.data.get("lan_sku")
     if (
         not isinstance(identity, str)
         or DEVICE_ID.fullmatch(identity) is None
@@ -236,11 +252,12 @@ def _legacy_identity(
         or SKU.fullmatch(sku) is None
     ):
         return None, "manual_review"
-    main_ids = {identity.replace(":", "").casefold(), identity.casefold()}
-    if config.unique_id:
-        main_ids.add(config.unique_id.casefold())
-    if legacy.unique_id.casefold() not in main_ids:
-        return None, "manual_review"
+    if legacy.platform == LAN_PROVIDER:
+        main_ids = {identity.replace(":", "").casefold(), identity.casefold()}
+        if config.unique_id:
+            main_ids.add(config.unique_id.casefold())
+        if legacy.unique_id.casefold() not in main_ids:
+            return None, "manual_review"
     if sku == "H60A6":
         return None, "bluetooth_provider_required"
     return (sku, identity.casefold()), "manual_review"

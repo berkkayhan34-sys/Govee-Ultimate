@@ -9,6 +9,7 @@ import pytest
 import voluptuous as vol
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -164,3 +165,59 @@ async def test_migration_adopts_only_the_prepared_online_fixture(
         blocking=True,
     )
     assert hass.states.get(original).state == "on"
+
+
+@pytest.mark.usefixtures("isolate_govee_network")
+async def test_core_govee_lan_requires_matching_registered_device(hass, monkeypatch):
+    hub = MockConfigEntry(domain=DOMAIN)
+    hub.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(hub.entry_id)
+    provider = "govee_light_local"
+    legacy = MockConfigEntry(domain=provider)
+    legacy.add_to_hass(hass)
+    registry = er.async_get(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=legacy.entry_id,
+        identifiers={(provider, IDENTITY)},
+        model_id="H80A4",
+    )
+    original = registry.async_get_or_create(
+        "light",
+        provider,
+        IDENTITY,
+        config_entry=legacy,
+        device_id=device.id,
+        suggested_object_id="fixture_lamp",
+    ).entity_id
+    unproven = registry.async_get_or_create(
+        "light",
+        provider,
+        "AA:00:00:00:00:00:00:01",
+        config_entry=legacy,
+        device_id=device.id,
+    ).entity_id
+
+    async def action(name, legacy_id=original):
+        return await hass.services.async_call(
+            DOMAIN,
+            name,
+            {"legacy_entity_id": legacy_id, "confirm": True},
+            blocking=True,
+            return_response=True,
+        )
+
+    with pytest.raises(HomeAssistantError, match="unambiguous supported"):
+        await action(PREPARE, unproven)
+    assert (await action(PREPARE))["status"] == "prepared"
+    runtime = hub.runtime_data
+    read = AsyncMock(return_value=LightState(False, 50, (10, 20, 30), 0))
+    monkeypatch.setattr(runtime.hub, "read", read)
+    runtime._discover(Discovery(IDENTITY, "H80A4", IPv4Address("192.0.2.11")))
+    await runtime._refresh(runtime.devices[IDENTITY])
+    await hass.async_block_till_done()
+    registry.async_remove(original)
+    await hass.async_block_till_done()
+    assert await action(ADOPT) == {"entity_id": original, "status": "adopted"}
+    await hass.async_block_till_done()
+    assert registry.async_get(original).platform == DOMAIN
+    assert registry.async_get(unproven).platform == provider

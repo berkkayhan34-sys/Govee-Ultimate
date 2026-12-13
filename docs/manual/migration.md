@@ -15,11 +15,16 @@ configuration entries. Keep the returned household entity names private.
 
 | Status | Meaning |
 | --- | --- |
-| `candidate` | A Govee Lights ++ main light has a matching model and device ID on an available Ultimate LAN entity. Verify the physical fixture before using the suggested ID. |
+| `candidate` | A Govee Lights ++ or Home Assistant Govee Lights Local main light has a matching model and device ID on an available Ultimate LAN entity. Verify the physical fixture before using the suggested ID. |
 | `waiting_for_ultimate_light` | A recognized old light has no available matching Ultimate entity. Check discovery and which integration owns UDP 4002. |
 | `ambiguous` | Multiple old or new entities claim the same replacement. Resolve the identity conflict before moving anything. |
 | `bluetooth_provider_required` | Keep H60A6 Local for the functions that still depend on its Bluetooth session. |
 | `manual_review` | No verified automatic match is available, for example a segment or an older integration without a supported identity. |
+
+Core's Govee Lights Local integration provides the same fingerprint as
+the main light's unique ID and the linked device identifier. Ultimate
+requires both to match and takes the model from that same device before
+preparing a handover. See the [Core light implementation](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/govee_light_local/light.py).
 
 ## Pilot gate
 
@@ -39,7 +44,7 @@ any registry entry. Stop if a required control or reference fails.
 
 ### Transfer one entity ID
 
-1. Choose a Govee Lights ++ main light from the preview. It may be
+1. Choose a main light from the Govee Lights ++ or Home Assistant Govee Lights Local preview. It may be
    `waiting_for_ultimate_light` while the legacy provider owns UDP 4002.
    Confirm its physical identity and keep the full backup before proceeding.
 2. While the old light is still registered, run
