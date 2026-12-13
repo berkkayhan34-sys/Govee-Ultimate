@@ -24,6 +24,15 @@ def segment_color(mask: int, rgb: RGB) -> bytes:
     return _frame(payload)
 
 
+def ring_brightness(mask: int, percent: int) -> bytes:
+    """Encode a brightness-only command for selected H60A6 ring positions."""
+    if type(mask) is not int or not 1 <= mask <= RING_MASK:
+        raise ValueError("Invalid H60A6 ring mask")
+    if type(percent) is not int or not 1 <= percent <= 100:
+        raise ValueError("Ring brightness must be from 1 to 100")
+    return _frame(b"\x33\x05\x15\x02" + bytes([percent]) + mask.to_bytes(2, "little"))
+
+
 def legacy_scene(code: int, parameters: bytes) -> tuple[bytes, ...]:
     """Encode a legacy length-tagged A3 upload followed by its activation frame."""
     activation = _scene_activation(code)

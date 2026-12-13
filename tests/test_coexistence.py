@@ -22,6 +22,7 @@ from custom_components.govee_ultimate.coexistence import (
     LOAD_RING,
     PLAY_EFFECT,
     SAVE_RING,
+    SET_RING_BRIGHTNESS,
     SET_SEGMENT,
     STOP_EFFECT,
 )
@@ -239,6 +240,75 @@ async def test_ring_design_checks_baseline_and_verifies_changed_colors(
             DOMAIN, APPLY_RING, request, blocking=True, return_response=True
         )
     assert write.await_count == 2
+
+
+@pytest.mark.parametrize("neighbor_changed", [False, True])
+async def test_ring_brightness_detects_unselected_changes(hass, neighbor_changed):
+    await _setup(hass)
+    entry = MockConfigEntry(domain=H60A6_PROVIDER, data={"sku": "H60A6"})
+    entry.add_to_hass(hass)
+    entry._async_set_state(hass, ConfigEntryState.LOADED, None)
+    light = er.async_get(hass).async_get_or_create(
+        "light", H60A6_PROVIDER, f"{entry.entry_id}_main", config_entry=entry
+    )
+
+    def state(levels):
+        return SimpleNamespace(
+            is_on=True,
+            color_temp_kelvin=0,
+            scene_code=None,
+            ring_segments=[(level, (18, 20, 45)) for level in levels],
+        )
+
+    before = [40] * 12
+    before[0] = 50
+    after = before.copy()
+    after[2] = 50
+    if neighbor_changed:
+        after[3] = 50
+    read = AsyncMock(side_effect=[state(before), state(after)])
+    write = AsyncMock()
+    client = SimpleNamespace(
+        ble_enabled=True,
+        async_get_ble_status=read,
+        ble=SimpleNamespace(async_send_packets=write),
+    )
+    hass.data[H60A6_PROVIDER] = {
+        "coordinators": {entry.entry_id: SimpleNamespace(client=client)}
+    }
+
+    async def change(**extra):
+        return await hass.services.async_call(
+            DOMAIN,
+            SET_RING_BRIGHTNESS,
+            {
+                "entity_id": light.entity_id,
+                "confirm": True,
+                "segments": [1, 3, 3],
+                "brightness_pct": 50,
+                **extra,
+            },
+            blocking=True,
+            return_response=True,
+        )
+
+    hass.states.async_set(light.entity_id, "off")
+    with pytest.raises(HomeAssistantError, match="Turn on"):
+        await change()
+    with pytest.raises(vol.Invalid):
+        await change(brightness_pct=0)
+    read.assert_not_awaited()
+    write.assert_not_awaited()
+    hass.states.async_set(light.entity_id, "on")
+    if neighbor_changed:
+        with pytest.raises(HomeAssistantError, match="could not be confirmed"):
+            await change()
+    else:
+        assert await change() == {"updated_segments": 1}
+    write.assert_awaited_once()
+    (packet,) = write.await_args.args[0]
+    assert packet[:7] == bytes.fromhex("33 05 15 02 32 04 00")
+    assert read.await_count == 2
 
 
 async def test_saved_ring_design_is_private_per_light_and_requires_confirmation(

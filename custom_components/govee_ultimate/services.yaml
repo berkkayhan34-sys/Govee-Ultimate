@@ -334,6 +334,35 @@ get_segment_state:
         entity:
           domain: light
 
+set_segment_brightness:
+  name: Set H60A6 ring segment brightness
+  description: Change the selected ring segments in static RGB mode and verify the full ring over Bluetooth.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+    segments:
+      name: Ring segment numbers from 1 to 12
+      required: true
+      selector:
+        object:
+    brightness_pct:
+      name: Brightness
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 100
+          unit_of_measurement: "%"
+    confirm:
+      name: Confirm ring brightness change
+      required: true
+      selector:
+        boolean:
+
 set_segments:
   name: Set H60A6 ring segments
   description: Set one RGB color on selected ring indices in static RGB mode and verify it over Bluetooth.

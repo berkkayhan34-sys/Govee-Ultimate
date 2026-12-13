@@ -21,6 +21,8 @@ when the device remains in static RGB mode.
 catalogue and checks the device's Bluetooth response.
 `govee_ultimate.set_segments` applies one color to selected ring
 segments in static RGB mode and checks the reported segment colors.
+The separate segment brightness action checks both the selected levels
+and the rest of the ring. Per-segment dimming is hardware-unverified.
 The **Ring design** page lets you paint individual wedges on the ring.
 Switch to segment selection for gradients and color sampling, or mirror
 the whole draft. You can open it or start a draft while the light is off. It can

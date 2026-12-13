@@ -36,7 +36,7 @@ function element() {
   };
 }
 
-function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segments, segmentState, music, factory = false, ringDesign = false, stopEffect = false } = {}) {
+function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segments, segmentState, music, factory = false, ringDesign = false, stopEffect = false, segmentBrightness = false } = {}) {
   const pages = {};
   const calls = [];
   const opened = [];
@@ -63,6 +63,7 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
   }
   const fixtureRegistry = { ...registry, [secondId]: { platform: "govee_ultimate" } };
   if (segments) services.set_segments = {};
+  if (segmentBrightness) services.set_segment_brightness = {};
   if (segmentState) {
     services.get_segment_state = {};
     services.set_segment_color = {};
@@ -125,6 +126,10 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
       if (action === "stop_effect") {
         calls.push([domain, action, JSON.parse(JSON.stringify(data))]);
         return { stopped: true, ring_restored: true };
+      }
+      if (action === "set_segment_brightness") {
+        calls.push([domain, action, JSON.parse(JSON.stringify(data))]);
+        return { updated_segments: 1 };
       }
       if (action === "cloud_capabilities") return music;
       return { scenes: action === "list_local_scenes" ? catalogue : diy };
@@ -338,6 +343,24 @@ test("the segment page reads the ring and sends a center-only color command", as
     ["govee_ultimate", "get_segment_state", mainId],
     ["govee_ultimate", "get_segment_state", mainId],
   ]);
+});
+
+test("segment brightness requires a reported ring, a selection, and confirmation", async () => {
+  const segmentState = { ring: Array.from({ length: 12 }, () => ({ brightness: 40, rgb: [1, 2, 3] })) };
+  const { pages, calls } = load({ segments: true, segmentState, segmentBrightness: true });
+  const children = render(pages["gv-segments"], mainId);
+  const action = children.find(control => control.textContent === "gv_apply_segment_brightness");
+  const input = children.find(control => control.textContent === "gv_segment_brightness").children[0];
+  assert.equal(action.disabled, true);
+  await new Promise(setImmediate);
+  assert.equal(action.disabled, true);
+  children.find(control => control.className === "gv-ring").children[4].click();
+  input.value = 65;
+  action.click();
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, [["govee_ultimate", "set_segment_brightness", {
+    entity_id: mainId, segments: [5], brightness_pct: 65, confirm: true,
+  }]]);
 });
 
 test("ring edits and saved designs do not change the fixture until confirmed apply", async () => {

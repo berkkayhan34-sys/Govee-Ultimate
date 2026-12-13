@@ -43,6 +43,9 @@ Applying a ring design requires administrator confirmation, a current
 matching RGB baseline and a powered-on fixture. External control can
 still race a multi-packet write. If readback fails, the action reports a
 possible partial update and the editor requires a new read before retry.
+Brightness-only writes exclude zero and the center mask and require an
+explicitly confirmed, powered-on static RGB target. The result is checked
+against all original RGB and unselected brightness values.
 One validated set of twelve RGB triples is stored privately per H60A6
 Local config entry. Loading the saved design has no device side effects.
 

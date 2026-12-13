@@ -59,6 +59,14 @@ H60A6 Local provider. It groups only changed ring indices with the same
 RGB value under a shared mask and confirms all twelve colors by device
 readback. The design action leaves the center outside every write mask.
 
+The [H60A6 Local protocol reference](https://github.com/steku/govee-h60a6-local/blob/main/custom_components/govee_h60a6_local/protocol.py)
+documents the separate brightness frame. It starts with `33 05 15 02`,
+followed by one percentage byte at offset 4 and a little-endian mask at
+offsets 5–6. Offsets 7–18 are zero and byte 19 is the XOR. Ultimate's ring
+action accepts 1–100%, uses only ring bits, and requires static RGB. It
+compares the full ring before and after, including colors and unselected
+brightness values. Per-segment brightness on hardware is unverified.
+
 For legacy length-tagged A3 blobs, the same source describes the first
 frame as `A3 00 01 <count>` plus 15 bytes. Continuations use `A3 <sequence>`
 plus 17 bytes, with `FF` for the final continuation. A source header

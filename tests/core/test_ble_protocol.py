@@ -3,7 +3,13 @@
 
 import unittest
 
-from core.ble_protocol import CENTER_MASK, RING_MASK, legacy_scene, segment_color
+from core.ble_protocol import (
+    CENTER_MASK,
+    RING_MASK,
+    legacy_scene,
+    ring_brightness,
+    segment_color,
+)
 
 
 class SegmentColorTests(unittest.TestCase):
@@ -26,6 +32,24 @@ class SegmentColorTests(unittest.TestCase):
         for mask, rgb in [(0, (0, 0, 0)), (0x2000, (0, 0, 0)), (1, (0, -1, 0))]:
             with self.subTest(mask=mask, rgb=rgb), self.assertRaises(ValueError):
                 segment_color(mask, rgb)
+
+
+class RingBrightnessTests(unittest.TestCase):
+    def test_masked_brightness_from_documented_packet_layout(self):
+        self.assertEqual(
+            ring_brightness(0x0005, 50),
+            bytes.fromhex(
+                "33 05 15 02 32 05 00 00 00 00 00 00 00 00 00 00 00 00 00 16"
+            ),
+        )
+
+    def test_reject_zero_percent_and_out_of_ring_masks(self):
+        for mask, percent in [(0, 50), (CENTER_MASK, 50), (1, 0), (1, True), (1, 101)]:
+            with (
+                self.subTest(mask=mask, percent=percent),
+                self.assertRaises(ValueError),
+            ):
+                ring_brightness(mask, percent)
 
 
 class LegacySceneTests(unittest.TestCase):

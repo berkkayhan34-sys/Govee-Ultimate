@@ -20,12 +20,18 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 from .core.ble_preview import play_ring, ring_packets
-from .core.ble_protocol import MAX_SCENE_BYTES, h60a6_scene, segment_color
+from .core.ble_protocol import (
+    MAX_SCENE_BYTES,
+    h60a6_scene,
+    ring_brightness,
+    segment_color,
+)
 from .core.effects import RING_SEGMENTS, RingEffect, parse_ring_effect
 
 H60A6_PROVIDER = "govee_h60a6_local"
 SET_SEGMENT = "set_segment_color"
 SET_SEGMENTS = "set_segments"
+SET_RING_BRIGHTNESS = "set_segment_brightness"
 GET_SEGMENT_STATE = "get_segment_state"
 APPLY_RING = "apply_ring_design"
 SAVE_RING = "save_ring_design"
@@ -61,12 +67,22 @@ _SEGMENT_SCHEMA = vol.Schema(
         vol.Required("rgb_color"): vol.All([_CHANNEL], vol.Length(min=3, max=3)),
     }
 )
+
+
+def _strict_number(value: object) -> int:
+    if type(value) is not int:
+        raise vol.Invalid("Expected a whole number")
+    return value
+
+
+_SELECTION = vol.All(
+    [vol.All(_strict_number, vol.Range(min=1, max=RING_SEGMENTS))],
+    vol.Length(min=1, max=RING_SEGMENTS),
+)
 _SEGMENTS_SCHEMA = vol.Schema(
     {
         **_TARGET,
-        vol.Required("segments"): vol.All(
-            [vol.All(int, vol.Range(min=1, max=12))], vol.Length(min=1, max=12)
-        ),
+        vol.Required("segments"): _SELECTION,
         vol.Required("rgb_color"): vol.All([_CHANNEL], vol.Length(min=3, max=3)),
     }
 )
@@ -157,6 +173,22 @@ class CoexistenceActions:
         async_register_admin_service(
             self.hass,
             DOMAIN,
+            SET_RING_BRIGHTNESS,
+            self._set_segment_brightness,
+            schema=vol.Schema(
+                {
+                    **_TARGET,
+                    vol.Required("segments"): _SELECTION,
+                    vol.Required("brightness_pct"): vol.All(
+                        _strict_number, vol.Range(min=1, max=100)
+                    ),
+                }
+            ),
+            supports_response=SupportsResponse.ONLY,
+        )
+        async_register_admin_service(
+            self.hass,
+            DOMAIN,
             GET_SEGMENT_STATE,
             self._get_segment_state,
             schema=_ENTITY,
@@ -214,6 +246,7 @@ class CoexistenceActions:
         for action in (
             SET_SEGMENT,
             SET_SEGMENTS,
+            SET_RING_BRIGHTNESS,
             GET_SEGMENT_STATE,
             APPLY_RING,
             SAVE_RING,
@@ -484,6 +517,66 @@ class CoexistenceActions:
             ):
                 metadata.append({"effect": effect, "name": name, "category": category})
         return metadata
+
+    async def _set_segment_brightness(self, call: ServiceCall) -> dict[str, int]:
+        entity_id = call.data[ATTR_ENTITY_ID]
+        entry = self._target(entity_id)
+        client = self.bluetooth_client(entry)
+        if not self.hass.states.is_state(entity_id, STATE_ON):
+            raise HomeAssistantError(
+                "Turn on the H60A6 before changing ring brightness."
+            )
+        indexes = {segment - 1 for segment in call.data["segments"]}
+        percent = call.data["brightness_pct"]
+        operation = self._reserve(entity_id)
+        writing = False
+        try:
+            async with asyncio.timeout(17):
+                before = await self._read_static_ring(client, retry=True)
+                expected = tuple(
+                    (percent if index in indexes else current, tuple(rgb))
+                    for index, (current, rgb) in enumerate(before.ring_segments)
+                )
+                changed = [
+                    index
+                    for index in indexes
+                    if before.ring_segments[index][0] != percent
+                ]
+                if (
+                    operation.stop.is_set()
+                    or self._target(entity_id) is not entry
+                    or self.bluetooth_client(entry) is not client
+                    or not self.hass.states.is_state(entity_id, STATE_ON)
+                ):
+                    raise HomeAssistantError(
+                        "The H60A6 changed before the brightness command."
+                    )
+                if not changed:
+                    return {"updated_segments": 0}
+                packet = ring_brightness(sum(1 << index for index in changed), percent)
+                writing = True
+                await client.ble.async_send_packets([packet])
+                after = await self._read_static_ring(client)
+                if (
+                    tuple((level, tuple(rgb)) for level, rgb in after.ring_segments)
+                    != expected
+                ):
+                    raise HomeAssistantError(
+                        "The reported ring brightness differs from the request."
+                    )
+        except Exception as error:
+            if writing:
+                raise HomeAssistantError(
+                    "The brightness change could not be confirmed. Read the ring before trying again."
+                ) from None
+            if isinstance(error, HomeAssistantError):
+                raise
+            raise HomeAssistantError(
+                "Could not read the ring before changing brightness."
+            ) from None
+        finally:
+            self._release(entity_id)
+        return {"updated_segments": len(changed)}
 
     async def _set_segments(self, call: ServiceCall) -> None:
         entity_id = call.data[ATTR_ENTITY_ID]

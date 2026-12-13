@@ -296,6 +296,18 @@ polling. The qualified preset stays at 5 fps. The follow-up took about
 12 seconds. The temporary integration and startup package were removed.
 The Home Assistant configuration check passed and Core served HTTP 200.
 
+## Home Control live H60A6 slider
+
+On 2026-12-13 the installed migration preview returned two candidates
+waiting for Ultimate discovery. The legacy provider still owned UDP 4002.
+No registry entries were moved. The selected H60A6 was initially off.
+After turning it on, Home Assistant reported 4000 K and 100% brightness.
+The Home Control slider reached 1% for that entity. A 100% brightness
+command was issued for restoration and the original off state was
+verified 137 seconds into the test. The browser test covers targeting
+only the selected light, but the live session did not independently
+track neighboring fixtures. No ring colors were sent in that session.
+
 ## Legacy entity ID handover
 
 An in-process Home Assistant test records an identified legacy light,
@@ -342,6 +354,11 @@ and an incomplete ring does not trigger a retry. No device write is
 made by these query attempts. The apply action can retry only the
 pre-write query. Physical segment order and applied colors still require
 a live H60A6.
+
+The per-segment dimming tests check exact plaintext bytes and mask, skip
+selected positions that are already at the desired level, reject off
+targets and reject an unexpected change to an unselected segment.
+Physical brightness readback and visual response remain unverified.
 
 On 2026-12-13 the installed design service returned an empty preset slot.
 The H60A6 was initially off. Its Bluetooth segment action did not return

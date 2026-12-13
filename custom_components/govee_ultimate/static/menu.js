@@ -39,6 +39,9 @@
     gv_segment_help: "Select ring segments and apply one color. The light must be on in static RGB mode.",
     gv_color: "Color",
     gv_apply_color: "Apply color",
+    gv_segment_brightness: "Segment brightness (%)",
+    gv_apply_segment_brightness: "Apply segment brightness",
+    gv_segment_brightness_confirm: "Change the brightness of the selected ring segments?",
     gv_segment_confirm: "Apply this color to the selected segments?",
     gv_center: "Center",
     gv_apply_center: "Apply center color",
@@ -136,6 +139,9 @@
     gv_segment_help: "Halkadan segment seçip tek renk uygula. Işık açık ve sabit RGB modunda olmalı.",
     gv_color: "Renk",
     gv_apply_color: "Rengi uygula",
+    gv_segment_brightness: "Segment parlaklığı (%)",
+    gv_apply_segment_brightness: "Segment parlaklığını uygula",
+    gv_segment_brightness_confirm: "Seçili halka segmentlerinin parlaklığı değişsin mi?",
     gv_segment_confirm: "Bu renk seçilen segmentlere uygulansın mı?",
     gv_center: "Merkez",
     gv_apply_center: "Merkez rengini uygula",
@@ -719,11 +725,15 @@
     let color;
     let status;
     let refreshButton;
+    let applyBrightness;
 
     function updateButtons() {
       apply.disabled = busy || !available() || (supportsRead && !snapshot) ||
         (centerSelected ? !snapshot?.center : !selected.size);
       if (refreshButton) refreshButton.disabled = busy || !available();
+      if (applyBrightness) {
+        applyBrightness.disabled = busy || !available() || !snapshot || centerSelected || !selected.size;
+      }
     }
 
     function swatch(button, hex, label) {
@@ -863,6 +873,32 @@
       body.appendChild(refreshButton);
       status = addText(body, "");
       status.setAttribute("role", "status");
+      if (hasService("set_segment_brightness")) {
+        const brightness = numberInput(body, "gv_segment_brightness", 1, 100, 50);
+        applyBrightness = controlButton("gv_apply_segment_brightness", () => {
+          if (applyBrightness.disabled || !brightness.reportValidity()) return;
+          const data = {
+            entity_id: id, segments: [...selected].sort((a, b) => a - b),
+            brightness_pct: Number(brightness.value), confirm: true,
+          };
+          HC.confirm(HC.t("gv_segment_brightness_confirm"), async () => {
+            if (!ring.isConnected || applyBrightness.disabled || !available()) return;
+            busy = true;
+            updateButtons();
+            try {
+              await HC.serviceResponse(domain, "set_segment_brightness", data);
+              await readColors();
+            } catch {
+              snapshot = null;
+              status.textContent = HC.t("gv_segment_update_failed");
+            } finally {
+              busy = false;
+              updateButtons();
+            }
+          });
+        });
+        body.appendChild(applyBrightness);
+      }
       void refreshColors();
     }
   });
