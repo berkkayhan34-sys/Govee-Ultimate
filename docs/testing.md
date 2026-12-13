@@ -357,7 +357,11 @@ a live H60A6. The administrator-only `govee_ultimate.get_fixture_state`
 action also reads the original power, Kelvin, brightness and available
 zones when the fixture is off or in white mode. An incomplete ring is
 reported as null. It sends no light commands and can capture a fixture
-snapshot before temporary hardware tests.
+snapshot before temporary hardware tests. If that read fails, the command
+uses Home Assistant's managed scanner to look for a newly received,
+connectable advertisement from the configured H60A6 before one final
+query. Tests exercise stale advertisements, missed discovery and a
+successful reconnection without writing any light state.
 
 On 2026-12-13, revision `b65c52b` loaded on the test installation. The
 first off-state query timed out. After a short Bluetooth scan found the

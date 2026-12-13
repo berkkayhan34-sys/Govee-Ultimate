@@ -5,7 +5,7 @@ import asyncio
 from errno import EADDRINUSE
 from ipaddress import IPv6Address
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 import voluptuous as vol
@@ -211,6 +211,78 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
         "center": {"on": True, "rgb": [8, 16, 28]},
     }
     assert read.await_count == 6
+    write.assert_not_awaited()
+
+
+@pytest.mark.parametrize("seen_on_scan", [False, True])
+async def test_fixture_snapshot_uses_only_fresh_connectable_advertisements(
+    hass, monkeypatch, seen_on_scan
+):
+    await _setup(hass)
+    address = "02:00:00:00:00:01"
+    entry = MockConfigEntry(
+        domain=H60A6_PROVIDER, data={"sku": "H60A6", "ble_address": address}
+    )
+    entry.add_to_hass(hass)
+    entry._async_set_state(hass, ConfigEntryState.LOADED, None)
+    entity = er.async_get(hass).async_get_or_create(
+        "light", H60A6_PROVIDER, f"{entry.entry_id}_main", config_entry=entry
+    )
+    status = SimpleNamespace(
+        is_on=True,
+        brightness=70,
+        color_temp_kelvin=0,
+        rgb=(12, 32, 64),
+        scene_code=None,
+        ring_segments=[(70, (12, 32, 64))] * 12,
+        center_rgb=None,
+    )
+    read = AsyncMock(side_effect=[OSError("fixture disconnect"), status])
+    write = AsyncMock()
+    radio = SimpleNamespace(
+        ble_enabled=True,
+        async_get_ble_status=read,
+        ble=SimpleNamespace(async_send_packets=write),
+    )
+    hass.data[H60A6_PROVIDER] = {
+        "coordinators": {entry.entry_id: SimpleNamespace(client=radio)}
+    }
+    hass.config.components.add("bluetooth")
+    component = "custom_components.govee_ultimate.coexistence.bluetooth"
+    monkeypatch.setattr(f"{component}.MONOTONIC_TIME", lambda: 100)
+    scanner_count = Mock(return_value=1)
+    monkeypatch.setattr(f"{component}.async_scanner_count", scanner_count)
+
+    async def scan(source, accepts, matcher, mode, timeout):
+        assert source is hass
+        assert not accepts(SimpleNamespace(time=99.9))
+        assert matcher == {"address": address, "connectable": True}
+        assert timeout == 10
+        fresh = SimpleNamespace(time=100.1)
+        assert accepts(fresh)
+        if not seen_on_scan:
+            raise TimeoutError
+        return fresh
+
+    monkeypatch.setattr(f"{component}.async_process_advertisements", scan)
+
+    async def snapshot():
+        return await hass.services.async_call(
+            DOMAIN,
+            GET_FIXTURE_STATE,
+            {"entity_id": entity.entity_id},
+            blocking=True,
+            return_response=True,
+        )
+
+    if seen_on_scan:
+        assert (await snapshot())["brightness_pct"] == 70
+        assert read.await_count == 2
+    else:
+        with pytest.raises(HomeAssistantError, match="No recent H60A6 advertisement"):
+            await snapshot()
+        read.assert_awaited_once()
+    scanner_count.assert_called_once_with(hass, connectable=True)
     write.assert_not_awaited()
 
 

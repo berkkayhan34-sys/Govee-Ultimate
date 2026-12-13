@@ -3,11 +3,13 @@
 
 import asyncio
 import base64
+import re
 from binascii import Error as Base64Error
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 import voluptuous as vol
+from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID, STATE_ON
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
@@ -29,6 +31,9 @@ from .core.ble_protocol import (
 from .core.effects import RING_SEGMENTS, RingEffect, parse_ring_effect
 
 H60A6_PROVIDER = "govee_h60a6_local"
+_BLE_ADDRESS = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", re.IGNORECASE)
+_FIXTURE_QUERY_TIMEOUT = 12
+_FIXTURE_SCAN_SECONDS = 10
 SET_SEGMENT = "set_segment_color"
 SET_SEGMENTS = "set_segments"
 SET_RING_BRIGHTNESS = "set_segment_brightness"
@@ -378,12 +383,7 @@ class CoexistenceActions:
         client = self.bluetooth_client(entry)
         self._reserve(entity_id)
         try:
-            async with asyncio.timeout(9):
-                state = await self._read_ble_status(client, retry=True)
-        except TimeoutError:
-            raise HomeAssistantError(
-                "The H60A6 Bluetooth state query timed out."
-            ) from None
+            state = await self._read_fixture_snapshot(entry, client)
         finally:
             self._release(entity_id)
         return {
@@ -405,6 +405,48 @@ class CoexistenceActions:
             if state.center_rgb is not None
             else None,
         }
+
+    async def _read_fixture_snapshot(self, entry: ConfigEntry, client):
+        address = (entry.data | entry.options).get("ble_address")
+        try:
+            async with asyncio.timeout(_FIXTURE_QUERY_TIMEOUT):
+                return await self._read_ble_status(client)
+        except HomeAssistantError, TimeoutError:
+            # Only the explicitly requested diagnostic probe may ask for a scan.
+            # Brightness and scene writes do not use this reconnect path.
+            if (
+                not isinstance(address, str)
+                or _BLE_ADDRESS.fullmatch(address) is None
+                or bluetooth.DOMAIN not in self.hass.config.components
+            ):
+                raise HomeAssistantError(
+                    "The H60A6 Bluetooth state could not be read."
+                ) from None
+
+        if not bluetooth.async_scanner_count(self.hass, connectable=True):
+            raise HomeAssistantError(
+                "Home Assistant has no connectable Bluetooth scanner."
+            )
+        started = bluetooth.MONOTONIC_TIME()
+        try:
+            await bluetooth.async_process_advertisements(
+                self.hass,
+                lambda info: info.time >= started,
+                {"address": address.upper(), "connectable": True},
+                bluetooth.BluetoothScanningMode.ACTIVE,
+                _FIXTURE_SCAN_SECONDS,
+            )
+        except TimeoutError:
+            raise HomeAssistantError(
+                "No recent H60A6 advertisement reached a connectable Home Assistant scanner."
+            ) from None
+        try:
+            async with asyncio.timeout(_FIXTURE_QUERY_TIMEOUT):
+                return await self._read_ble_status(client)
+        except TimeoutError:
+            raise HomeAssistantError(
+                "The H60A6 Bluetooth state query timed out."
+            ) from None
 
     async def _get_segment_state(self, call: ServiceCall) -> dict:
         entity_id = call.data[ATTR_ENTITY_ID]
