@@ -16,6 +16,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.govee_ultimate.cloud_actions import CloudActions
 from custom_components.govee_ultimate.coexistence import (
     APPLY_RING,
     GET_FIXTURE_STATE,
@@ -35,6 +36,84 @@ from custom_components.govee_ultimate.diagnostics import (
 )
 
 pytestmark = pytest.mark.usefixtures("isolate_govee_network")
+
+
+async def test_cloud_segment_service_checks_target_and_bounds(hass, monkeypatch):
+    identity = "00:00:00:00:00:00:00:01"
+    unique_id = identity.replace(":", "")
+    entry = MockConfigEntry(
+        domain="govee_lights",
+        data={"lan_sku": "H80A4"},
+    )
+    entry.add_to_hass(hass)
+    entry._async_set_state(hass, ConfigEntryState.LOADED, None)
+    entry.runtime_data = SimpleNamespace(
+        unique_device_id=unique_id,
+        device=SimpleNamespace(sku="H80A4", fingerprint=identity),
+    )
+    entity = er.async_get(hass).async_get_or_create(
+        "light", "govee_lights", unique_id, config_entry=entry
+    )
+    fields = [
+        {
+            "fieldName": "segment",
+            "dataType": "Array",
+            "elementType": "INTEGER",
+            "elementRange": {"min": 0, "max": 10},
+            "size": {"min": 1, "max": 11},
+        },
+        {
+            "fieldName": "brightness",
+            "dataType": "INTEGER",
+            "range": {"min": 0, "max": 100},
+        },
+    ]
+    client = SimpleNamespace(
+        device_capabilities=AsyncMock(
+            return_value=[
+                {
+                    "type": "devices.capabilities.segment_color_setting",
+                    "instance": "segmentedBrightness",
+                    "parameters": {"dataType": "STRUCT", "fields": fields},
+                }
+            ]
+        ),
+        set_segments=AsyncMock(),
+    )
+    actions = CloudActions(hass, MockConfigEntry(domain=DOMAIN), {})
+    monkeypatch.setattr(actions, "_client", lambda: client)
+    monkeypatch.setattr(actions, "_confirm_target", AsyncMock())
+    actions.register()
+
+    async def set_brightness(segments, **changes):
+        await hass.services.async_call(
+            DOMAIN,
+            "set_cloud_segments",
+            {
+                "entity_id": entity.entity_id,
+                "control": "brightness",
+                "segments": segments,
+                "value": 50,
+                "confirm": True,
+                **changes,
+            },
+            blocking=True,
+        )
+
+    hass.states.async_set(entity.entity_id, "off")
+    with pytest.raises(HomeAssistantError, match="Turn on"):
+        await set_brightness([10])
+    client.device_capabilities.assert_not_awaited()
+    hass.states.async_set(entity.entity_id, "on")
+    with pytest.raises(HomeAssistantError, match="does not support"):
+        await set_brightness([11])
+    with pytest.raises(vol.Invalid):
+        await set_brightness([0], value=True)
+    client.set_segments.assert_not_awaited()
+    await set_brightness([0, 10])
+    client.set_segments.assert_awaited_once_with(
+        "H80A4", identity, "brightness", [0, 10], 50
+    )
 
 
 async def _setup(hass: HomeAssistant):

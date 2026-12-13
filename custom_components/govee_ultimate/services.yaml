@@ -168,7 +168,7 @@ play_diy_scene:
 
 cloud_capabilities:
   name: Read Govee cloud capabilities
-  description: List the snapshots and music modes the current account reports for this light.
+  description: List snapshots, music modes, segment settings, and switches that Govee reports for this light.
   fields:
     entity_id:
       name: Govee light
@@ -177,6 +177,63 @@ cloud_capabilities:
         entity:
           filter:
             - domain: light
+
+set_cloud_segments:
+  name: Change Govee cloud segments
+  description: Set color or brightness on the selected zero-based segments of an already-on light.
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    control:
+      required: true
+      selector:
+        select:
+          options: [rgb, brightness]
+    segments:
+      description: List of zero-based segment IDs reported by the capability action.
+      required: true
+      selector:
+        object:
+    value:
+      description: Packed RGB integer or brightness percent, according to the selected control.
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 16777215
+          mode: box
+    confirm:
+      required: true
+      selector:
+        boolean:
+
+set_cloud_toggle:
+  name: Change a Govee cloud switch
+  description: Set the main light, background light, or gradient switch when advertised by the device.
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    toggle:
+      required: true
+      selector:
+        select:
+          options: [mainLightToggle, backgroundLightToggle, gradientToggle]
+    enabled:
+      required: true
+      selector:
+        boolean:
+    confirm:
+      required: true
+      selector:
+        boolean:
 
 play_cloud_snapshot:
   name: Play a Govee snapshot

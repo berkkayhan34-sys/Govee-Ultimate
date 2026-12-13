@@ -36,7 +36,7 @@ function element() {
   };
 }
 
-function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segments, segmentState, music, factory = false, ringDesign = false, stopEffect = false, segmentBrightness = false } = {}) {
+function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segments, segmentState, music, cloudControls, factory = false, ringDesign = false, stopEffect = false, segmentBrightness = false } = {}) {
   const pages = {};
   const calls = [];
   const opened = [];
@@ -77,6 +77,11 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
     services.cloud_capabilities = {};
     services.play_cloud_music = {};
     fixtureRegistry[secondId] = { platform: "govee_lights", unique_id: "test-lan-light" };
+  }
+  if (cloudControls) {
+    services.cloud_capabilities = {};
+    services.set_cloud_segments = {};
+    services.set_cloud_toggle = {};
   }
   const on = new Map([[mainId, isOn]]);
   const HC = {
@@ -131,7 +136,7 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
         calls.push([domain, action, JSON.parse(JSON.stringify(data))]);
         return { updated_segments: 1 };
       }
-      if (action === "cloud_capabilities") return music;
+      if (action === "cloud_capabilities") return cloudControls ?? music;
       return { scenes: action === "list_local_scenes" ? catalogue : diy };
     },
     call: (domain, action, data) => calls.push([domain, action, JSON.parse(JSON.stringify(data))]),
@@ -143,6 +148,39 @@ function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segmen
   });
   return { pages, calls, opened, on, requests, messages };
 }
+
+test("cloud controls preserve advertised segment IDs and disable writes after power off", async () => {
+  const { pages, calls, on } = load({ cloudControls: {
+    light_toggles: ["gradientToggle", "unrecognizedToggle"],
+    segment_controls: {
+      brightness: {
+        segments: [0, 4, 10], min_selected: 1, max_selected: 2, min_value: 0, max_value: 100,
+      },
+    },
+  } });
+  const [results] = render(pages["gv-cloud-controls"], mainId);
+  await Promise.resolve();
+  const [gradient, brightness] = results.children;
+  assert.equal(results.children.length, 2);
+  const [, choices, inputRow, apply] = brightness.children;
+  assert.deepEqual(choices.children.map(button => button.textContent), ["1", "5", "11"]);
+  choices.children[0].click();
+  choices.children[2].click();
+  inputRow.children[0].value = 50;
+  assert.equal(apply.disabled, false);
+  apply.click();
+  on.set(mainId, false);
+  apply.click();
+  gradient.children[1].click();
+  assert.deepEqual(calls, [
+    ["govee_ultimate", "set_cloud_segments", {
+      entity_id: mainId, control: "brightness", segments: [0, 10], value: 50, confirm: true,
+    }],
+    ["govee_ultimate", "set_cloud_toggle", {
+      entity_id: mainId, toggle: "gradientToggle", enabled: true, confirm: true,
+    }],
+  ]);
+});
 
 function render(page, id) {
   const body = element();

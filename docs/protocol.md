@@ -118,6 +118,22 @@ accepts only device-advertised snapshot names, music modes and field
 values. Activation uses the same paced control endpoint as DIY.
 See [Govee's device capability reference](https://developer.govee.com/reference/get-you-devices).
 
+The cloud segment control uses `devices.capabilities.segment_color_setting`
+with instance `segmentedColorRgb` or `segmentedBrightness`. The request
+value contains zero-based `segment` IDs and either a packed `rgb` integer
+or `brightness`. IDs, selection size and value limits come from the exact
+device's advertised parameters. Light switch values 0 and 1 are accepted
+only for the named on/off enum advertised by that device.
+See [Govee's control reference](https://developer.govee.com/reference/control-you-devices).
+
+A read-only account query on 2026-12-13 advertised 10 color and brightness
+segments for H612F and 11 each for two H80A4 units. The H612F advertised
+`gradientToggle`. H60A6 reported `mainLightToggle` and
+`backgroundLightToggle` and offered no cloud segment controls. The
+12-zone local RGB ring and independent center come from the local
+Bluetooth format above. No mapping to the finer in-app drawing grid has
+been verified.
+
 Factory playback reads `POST /router/api/v1/device/scenes` for the
 selected device and uses its exact named `lightScene` option. The
 control value contains `id` and `paramId` from that option. The

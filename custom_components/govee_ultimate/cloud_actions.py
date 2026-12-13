@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
-from homeassistant.const import ATTR_ENTITY_ID
+from homeassistant.const import ATTR_ENTITY_ID, STATE_ON
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
@@ -19,15 +19,20 @@ from .coexistence import H60A6_PROVIDER
 from .const import CONF_API_KEY, DOMAIN, ISSUE_INVALID_API_KEY, ISSUE_MISSING_API_KEY
 from .core.lan_protocol import DEVICE_ID, SKU
 from .core.platform_api import (
+    LIGHT_TOGGLES,
+    MAX_SEGMENTS,
     REQUEST_INTERVAL,
+    SEGMENT_CONTROLS,
     InvalidKey,
     PlatformCatalogue,
     PlatformError,
     RateLimited,
     checked_music_value,
+    light_toggles,
     music_controls,
     music_fields,
     music_options,
+    segment_controls,
     snapshots,
 )
 from .core.session import LightSession
@@ -39,6 +44,8 @@ CAPABILITIES = "cloud_capabilities"
 PLAY_SNAPSHOT = "play_cloud_snapshot"
 PLAY_FACTORY = "play_factory_scene"
 PLAY_MUSIC = "play_cloud_music"
+SET_SEGMENTS = "set_cloud_segments"
+SET_TOGGLE = "set_cloud_toggle"
 LAN_PROVIDER = "govee_lights"
 _TARGET = {vol.Required(ATTR_ENTITY_ID): cv.entity_id}
 _CONFIRMED = {**_TARGET, vol.Required("confirm"): vol.All(bool, vol.In([True]))}
@@ -48,6 +55,12 @@ _NAMED_SCENE = vol.Schema(
         vol.Required("scene"): vol.All(cv.string, vol.Length(min=1, max=256)),
     }
 )
+
+
+def _strict_integer(value: object) -> int:
+    if type(value) is not int:
+        raise vol.Invalid("Expected an integer")
+    return value
 
 
 class CloudActions:
@@ -111,6 +124,43 @@ class CloudActions:
                 }
             ),
         )
+        async_register_admin_service(
+            self._hass,
+            DOMAIN,
+            SET_SEGMENTS,
+            self._set_segments,
+            schema=vol.Schema(
+                {
+                    **_CONFIRMED,
+                    vol.Required("control"): vol.In(SEGMENT_CONTROLS),
+                    vol.Required("segments"): vol.All(
+                        [
+                            vol.All(
+                                _strict_integer, vol.Range(min=0, max=MAX_SEGMENTS - 1)
+                            )
+                        ],
+                        vol.Length(min=1, max=MAX_SEGMENTS),
+                        vol.Unique(),
+                    ),
+                    vol.Required("value"): vol.All(
+                        _strict_integer, vol.Range(min=0, max=16777215)
+                    ),
+                }
+            ),
+        )
+        async_register_admin_service(
+            self._hass,
+            DOMAIN,
+            SET_TOGGLE,
+            self._set_toggle,
+            schema=vol.Schema(
+                {
+                    **_CONFIRMED,
+                    vol.Required("toggle"): vol.In(LIGHT_TOGGLES),
+                    vol.Required("enabled"): bool,
+                }
+            ),
+        )
 
     def close(self) -> None:
         """Stop accepting requests on unload."""
@@ -124,6 +174,8 @@ class CloudActions:
             PLAY_SNAPSHOT,
             PLAY_FACTORY,
             PLAY_MUSIC,
+            SET_SEGMENTS,
+            SET_TOGGLE,
         ):
             self._hass.services.async_remove(DOMAIN, action)
 
@@ -246,7 +298,61 @@ class CloudActions:
                 for mode, name in music_options(fields).items()
             ],
             "music_controls": music_controls(fields),
+            "segment_controls": segment_controls(caps),
+            "light_toggles": light_toggles(caps),
         }
+
+    async def _set_segments(self, call: ServiceCall) -> None:
+        entity_id = call.data[ATTR_ENTITY_ID]
+        if not self._hass.states.is_state(entity_id, STATE_ON):
+            raise HomeAssistantError(
+                "Turn on the light before changing cloud segments."
+            )
+        client = self._client()
+        target = self._target(entity_id)
+        control, indexes, value = (
+            call.data["control"],
+            call.data["segments"],
+            call.data["value"],
+        )
+        try:
+            caps = await client.device_capabilities(*target)
+            supported = segment_controls(caps).get(control)
+            if (
+                supported is None
+                or not supported["min_selected"]
+                <= len(indexes)
+                <= supported["max_selected"]
+                or not set(indexes).issubset(supported["segments"])
+                or not supported["min_value"] <= value <= supported["max_value"]
+            ):
+                raise HomeAssistantError(
+                    "This light does not support the requested segments or value."
+                )
+            await self._confirm_target(client, entity_id, target)
+            if not self._hass.states.is_state(entity_id, STATE_ON):
+                raise HomeAssistantError(
+                    "The light turned off before the segment change."
+                )
+            await client.set_segments(*target, control, indexes, value)
+        except PlatformError as err:
+            raise self._service_error(err) from None
+
+    async def _set_toggle(self, call: ServiceCall) -> None:
+        client = self._client()
+        entity_id = call.data[ATTR_ENTITY_ID]
+        target = self._target(entity_id)
+        toggle = call.data["toggle"]
+        try:
+            caps = await client.device_capabilities(*target)
+            if toggle not in light_toggles(caps):
+                raise HomeAssistantError(
+                    "This light does not advertise the requested switch."
+                )
+            await self._confirm_target(client, entity_id, target)
+            await client.set_toggle(*target, toggle, call.data["enabled"])
+        except PlatformError as err:
+            raise self._service_error(err) from None
 
     async def _play_snapshot(self, call: ServiceCall) -> None:
         client = self._client()

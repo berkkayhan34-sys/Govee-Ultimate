@@ -13,6 +13,7 @@
   const ringDesignPage = "gv-ring-design";
   const effectPage = "gv-effects";
   const musicPage = "gv-music";
+  const cloudControlsPage = "gv-cloud-controls";
   const favoriteCategory = Symbol("favorites");
   const categories = new Map([
     ["Natural", "gv_natural"], ["Festival", "gv_festival"],
@@ -83,6 +84,13 @@
     gv_preset_save_failed: "Preview settings could not be saved.",
     gv_preview_custom_confirm: "Preview the moving point on the selected light?",
     gv_music: "Music",
+    gv_cloud_controls: "Govee cloud controls",
+    gv_cloud_controls_error: "Could not load this light’s Govee controls.",
+    gv_cloud_controls_empty: "Govee does not advertise additional controls for this light.",
+    gv_cloud_controls_confirm: "Send this change to the light through Govee?",
+    gv_main_light: "Main light",
+    gv_background_light: "Background light",
+    gv_gradient: "Gradient",
     gv_music_mode: "Mode",
     gv_sensitivity: "Sensitivity",
     gv_auto_color: "Color mode",
@@ -183,6 +191,13 @@
     gv_preset_save_failed: "Önizleme ayarları kaydedilemedi.",
     gv_preview_custom_confirm: "Hareketli nokta seçili ışıkta önizlensin mi?",
     gv_music: "Müzik",
+    gv_cloud_controls: "Govee bulut kontrolleri",
+    gv_cloud_controls_error: "Bu ışığın Govee kontrolleri yüklenemedi.",
+    gv_cloud_controls_empty: "Govee bu ışık için ek kontrol bildirmiyor.",
+    gv_cloud_controls_confirm: "Bu değişiklik Govee üzerinden ışığa gönderilsin mi?",
+    gv_main_light: "Ana ışık",
+    gv_background_light: "Arka ışık",
+    gv_gradient: "Renk geçişi",
     gv_music_mode: "Mod",
     gv_sensitivity: "Hassasiyet",
     gv_auto_color: "Renk modu",
@@ -621,6 +636,12 @@
     if (hasService("cloud_capabilities") && hasService("play_cloud_music")) {
       body.appendChild(actionRow(HC.t("gv_music"), {
         tap: () => HC.open(musicPage + ":" + id, true),
+      }));
+    }
+    if (hasService("cloud_capabilities") &&
+        (hasService("set_cloud_segments") || hasService("set_cloud_toggle"))) {
+      body.appendChild(actionRow(HC.t("gv_cloud_controls"), {
+        tap: () => HC.open(cloudControlsPage + ":" + id, true),
       }));
     }
     if (canDesignRing(id)) {
@@ -1239,6 +1260,96 @@
       if (!results.isConnected) return;
       results.replaceChildren();
       addText(results, HC.t("gv_music_error"));
+    });
+  });
+
+  HC.registerPage(cloudControlsPage, "gv_cloud_controls", "lights", (body, id) => {
+    if (typeof id !== "string" || !owns(id) || !hasService("cloud_capabilities")) {
+      addText(body, HC.t("gv_unavailable"));
+      return;
+    }
+    const results = document.createElement("div");
+    results.setAttribute("aria-live", "polite");
+    body.appendChild(results);
+
+    function send(service, data) {
+      HC.confirm(HC.t("gv_cloud_controls_confirm"), () => {
+        if (results.isConnected && owns(id) && hasService(service) &&
+            (service !== "set_cloud_segments" || HC.isOn(id))) {
+          HC.call(domain, service, { entity_id: id, ...data, confirm: true });
+        }
+      });
+    }
+
+    function renderSegments(control, advertised) {
+      const { segments, min_selected: min, max_selected: max,
+        min_value: low, max_value: high } = advertised ?? {};
+      if (!Array.isArray(segments) || segments.length > 256 ||
+          !segments.every(index => Number.isInteger(index) && index >= 0 && index < 256) ||
+          ![min, max, low, high].every(Number.isInteger) ||
+          min < 1 || min > max || max > segments.length || low < 0 || low > high ||
+          (control === "rgb" ? low !== 0 || high !== 16777215 : high > 100)) return;
+      const group = document.createElement("section");
+      const label = control === "rgb" ? "gv_color" : "gv_brightness";
+      const heading = document.createElement("h3");
+      heading.textContent = HC.t(label);
+      group.appendChild(heading);
+      const selected = new Set();
+      const picks = document.createElement("div");
+      picks.className = "gv-control gv-ring-tools";
+      group.appendChild(picks);
+      for (const index of new Set(segments)) {
+        const button = controlButton("", () => {
+          if (selected.has(index)) selected.delete(index);
+          else if (selected.size < max) selected.add(index);
+          button.setAttribute("aria-pressed", String(selected.has(index)));
+          apply.disabled = selected.size < min || !HC.isOn(id);
+        });
+        button.textContent = String(index + 1);
+        button.setAttribute("aria-label", HC.t("gv_segment") + " " + (index + 1));
+        button.setAttribute("aria-pressed", "false");
+        picks.appendChild(button);
+      }
+      const input = control === "rgb" ? colorInput(group, label) :
+        numberInput(group, label, low, high, high);
+      const apply = controlButton(control === "rgb" ? "gv_apply_color" : "gv_apply_segment_brightness", () => {
+        if (apply.disabled || !input.reportValidity()) return;
+        const value = control === "rgb" ? colorValue(input) : Number(input.value);
+        if (value === null) return;
+        send("set_cloud_segments", { control, segments: [...selected].sort((a, b) => a - b), value });
+      });
+      apply.disabled = true;
+      group.appendChild(apply);
+      results.appendChild(group);
+    }
+
+    HC.serviceResponse(domain, "cloud_capabilities", { entity_id: id }).then((response) => {
+      if (!results.isConnected) return;
+      if (hasService("set_cloud_toggle") && Array.isArray(response?.light_toggles)) {
+        for (const [toggle, key] of Object.entries({
+          mainLightToggle: "gv_main_light", backgroundLightToggle: "gv_background_light",
+          gradientToggle: "gv_gradient",
+        })) {
+          if (!response.light_toggles.includes(toggle)) continue;
+          const group = document.createElement("section");
+          addText(group, HC.t(key));
+          group.append(
+            controlButton("gv_on", () => send("set_cloud_toggle", { toggle, enabled: true })),
+            controlButton("gv_off", () => send("set_cloud_toggle", { toggle, enabled: false })),
+          );
+          results.appendChild(group);
+        }
+      }
+      if (hasService("set_cloud_segments")) {
+        for (const control of ["rgb", "brightness"]) {
+          renderSegments(control, response?.segment_controls?.[control]);
+        }
+      }
+      if (!results.children.length) addText(results, HC.t("gv_cloud_controls_empty"));
+    }).catch(() => {
+      if (!results.isConnected) return;
+      results.replaceChildren();
+      addText(results, HC.t("gv_cloud_controls_error"));
     });
   });
 

@@ -14,6 +14,12 @@ FACTORY_PATH = "/router/api/v1/device/scenes"
 CONTROL_PATH = "/router/api/v1/device/control"
 REQUEST_INTERVAL = 2.0
 RATE_LIMIT_COOLDOWN = 60.0
+SEGMENT_CONTROLS = {
+    "rgb": ("segmentedColorRgb", 16777215),
+    "brightness": ("segmentedBrightness", 100),
+}
+LIGHT_TOGGLES = ("mainLightToggle", "backgroundLightToggle", "gradientToggle")
+MAX_SEGMENTS = 256
 
 type Request = Callable[[str, str, dict | None], Awaitable[tuple[int, object]]]
 
@@ -187,6 +193,27 @@ class PlatformCatalogue:
         """Apply validated device-advertised music controls."""
         await self._control(sku, identity, "music_setting", "musicMode", fields)
 
+    async def set_segments(
+        self, sku: str, identity: str, control: str, segments: list[int], value: int
+    ) -> None:
+        """Send one validated segment setting with no automatic replay."""
+        instance, _ = SEGMENT_CONTROLS[control]
+        await self._control(
+            sku,
+            identity,
+            "segment_color_setting",
+            instance,
+            {"segment": segments, control: value},
+        )
+
+    async def set_toggle(
+        self, sku: str, identity: str, toggle: str, enabled: bool
+    ) -> None:
+        """Send an explicit setting for an advertised light toggle."""
+        if toggle not in LIGHT_TOGGLES or type(enabled) is not bool:
+            raise ValueError("Invalid Govee light toggle")
+        await self._control(sku, identity, "toggle", toggle, int(enabled))
+
     async def activate_factory_scene(
         self, sku: str, identity: str, scene: FactoryScene
     ) -> None:
@@ -252,6 +279,100 @@ def _scene_options(capabilities: list, instance: str) -> tuple[DiyScene, ...]:
 def snapshots(capabilities: list) -> tuple[DiyScene, ...]:
     """List named snapshots advertised for one device."""
     return _scene_options(capabilities, "snapshot")
+
+
+def _parameters(capabilities: list, kind: str, instance: str) -> dict:
+    matches = [
+        cap.get("parameters")
+        for cap in capabilities
+        if isinstance(cap, dict)
+        and cap.get("type") == f"devices.capabilities.{kind}"
+        and cap.get("instance") == instance
+    ]
+    return matches[0] if len(matches) == 1 and isinstance(matches[0], dict) else {}
+
+
+def _integer_limits(raw: object, maximum: int) -> tuple[int, int] | None:
+    if not isinstance(raw, dict):
+        return None
+    low, high = raw.get("min"), raw.get("max")
+    if type(low) is int and type(high) is int and 0 <= low <= high <= maximum:
+        return low, high
+    return None
+
+
+def segment_controls(capabilities: list) -> dict[str, dict]:
+    """Return only unambiguous, bounded segment choices advertised by this light."""
+    controls = {}
+    for control, (instance, maximum) in SEGMENT_CONTROLS.items():
+        params = _parameters(capabilities, "segment_color_setting", instance)
+        fields = params.get("fields")
+        if params.get("dataType") != "STRUCT" or not isinstance(fields, list):
+            continue
+        if len(fields) != 2 or any(not isinstance(field, dict) for field in fields):
+            continue
+        segment = next(
+            (field for field in fields if field.get("fieldName") == "segment"), {}
+        )
+        value = next(
+            (field for field in fields if field.get("fieldName") == control), {}
+        )
+        size = _integer_limits(segment.get("size"), MAX_SEGMENTS)
+        limits = _integer_limits(value.get("range"), maximum)
+        if (
+            segment.get("dataType") != "Array"
+            or value.get("dataType") != "INTEGER"
+            or size is None
+            or size[0] < 1
+            or limits is None
+            or value["range"].get("precision", 1) != 1
+        ):
+            continue
+        options = segment.get("options")
+        if isinstance(options, list):
+            indexes = [
+                option.get("value") if isinstance(option, dict) else None
+                for option in options
+            ]
+            if any(
+                type(index) is not int or not 0 <= index < MAX_SEGMENTS
+                for index in indexes
+            ):
+                continue
+            indexes = sorted(set(indexes))
+        else:
+            bounds = _integer_limits(segment.get("elementRange"), MAX_SEGMENTS - 1)
+            if bounds is None or segment.get("elementType") != "INTEGER":
+                continue
+            indexes = list(range(bounds[0], bounds[1] + 1))
+        if size[0] <= len(indexes):
+            controls[control] = {
+                "segments": indexes,
+                "min_selected": size[0],
+                "max_selected": min(size[1], len(indexes)),
+                "min_value": limits[0],
+                "max_value": limits[1],
+            }
+    return controls
+
+
+def light_toggles(capabilities: list) -> list[str]:
+    """Return supported light switches using the advertised on/off enum."""
+    toggles = []
+    for instance in LIGHT_TOGGLES:
+        params = _parameters(capabilities, "toggle", instance)
+        options = params.get("options")
+        if params.get("dataType") != "ENUM" or not isinstance(options, list):
+            continue
+        if {
+            (item.get("name"), item["value"])
+            for item in options
+            if isinstance(item, dict)
+            and isinstance(item.get("name"), str)
+            and type(item.get("value")) is int
+        } == {("on", 1), ("off", 0)}:
+            toggles.append(instance)
+    return toggles
 
 
 def music_fields(capabilities: list) -> dict[str, dict]:

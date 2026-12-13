@@ -14,9 +14,11 @@ from core.platform_api import (
     PlatformError,
     RateLimited,
     checked_music_value,
+    light_toggles,
     music_controls,
     music_fields,
     music_options,
+    segment_controls,
     snapshots,
 )
 
@@ -38,6 +40,77 @@ def test_music_controls_only_include_representable_settings():
 
 
 class PlatformCatalogueTests(unittest.IsolatedAsyncioTestCase):
+    def test_segment_ranges_and_toggles_use_device_definitions(self):
+        brightness = {
+            "type": "devices.capabilities.segment_color_setting",
+            "instance": "segmentedBrightness",
+            "parameters": {
+                "dataType": "STRUCT",
+                "fields": [
+                    {
+                        "fieldName": "segment",
+                        "dataType": "Array",
+                        "elementType": "INTEGER",
+                        "elementRange": {"min": 0, "max": 10},
+                        "size": {"min": 1, "max": 11},
+                        "required": True,
+                    },
+                    {
+                        "fieldName": "brightness",
+                        "dataType": "INTEGER",
+                        "range": {"min": 0, "max": 100, "precision": 1},
+                        "required": True,
+                    },
+                ],
+            },
+        }
+        toggle = {
+            "type": "devices.capabilities.toggle",
+            "instance": "backgroundLightToggle",
+            "parameters": {
+                "dataType": "ENUM",
+                "options": [{"name": "on", "value": 1}, {"name": "off", "value": 0}],
+            },
+        }
+        self.assertEqual(
+            segment_controls([brightness, toggle]),
+            {
+                "brightness": {
+                    "segments": list(range(11)),
+                    "min_selected": 1,
+                    "max_selected": 11,
+                    "min_value": 0,
+                    "max_value": 100,
+                }
+            },
+        )
+        self.assertEqual(light_toggles([brightness, toggle]), ["backgroundLightToggle"])
+        self.assertEqual(segment_controls([brightness, brightness]), {})
+        brightness["parameters"]["fields"][0]["elementRange"]["max"] = 10**9
+        self.assertEqual(segment_controls([brightness]), {})
+        self.assertEqual(light_toggles([toggle, toggle]), [])
+
+    async def test_segment_control_uses_the_documented_payload(self):
+        async def request(method, path, body):
+            self.assertEqual((method, path), ("POST", "/router/api/v1/device/control"))
+            self.assertEqual(
+                body["payload"],
+                {
+                    "sku": "H80A4",
+                    "device": DEVICE,
+                    "capability": {
+                        "type": "devices.capabilities.segment_color_setting",
+                        "instance": "segmentedBrightness",
+                        "value": {"segment": [0, 10], "brightness": 50},
+                    },
+                },
+            )
+            return 200, {"requestId": body["requestId"], "code": 200}
+
+        await PlatformCatalogue(request).set_segments(
+            "H80A4", DEVICE, "brightness", [0, 10], 50
+        )
+
     async def test_diy_documented_response(self):
         async def request(method, path, body):
             self.assertEqual(
