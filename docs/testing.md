@@ -465,3 +465,22 @@ disabled legacy row. No old registry records were removed or reassigned.
 The three legacy entries were re-enabled with their original entity IDs
 and all three reported state again. Ultimate was re-enabled in
 coexistence mode. Full local backup `4e222736` was retained.
+
+Revision `aef49d6` passed
+[82 tests, Hassfest and HACS](https://github.com/berkkayhan34-sys/Govee-Ultimate/actions/runs/49145272252).
+Home Assistant checked its configuration and restarted once with this
+revision. After the three old LAN entries were disabled, Ultimate took
+UDP 4002 and reported fresh state for all three matching LAN lights.
+The prepared H612F and both H80A4 entities were adopted under their
+original IDs. The three IDs reported on, off and off, respectively,
+and their registry owner was Ultimate. Device names and areas were
+restored. Checksums for the existing automation, script and dashboard
+configuration files were unchanged. No additional light commands were
+sent during the ID transfer.
+
+The H60A6 Bluetooth diagnostic returned a complete ring and center while
+the light was off with a retained 2875 K white setting. The two follow-up
+queries returned power and white temperature without a complete ring.
+The test stopped after 23 seconds and issued no power or color commands.
+Stable ring reads and a reversible color write in static RGB remain
+unverified. A stable release has not been published.
