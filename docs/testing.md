@@ -418,3 +418,20 @@ query returned fresh state for the three legacy LAN lights at the
 configured addresses and matching models. This check did not change
 their state or the Home Assistant listener. The Home Assistant preview
 still had no candidate for an entity handover.
+
+The next revision, `af88d80`, passed
+[GitHub validation](https://github.com/berkkayhan34-sys/Govee-Ultimate/actions/runs/49114963948)
+with 78 tests, Hassfest and HACS. The test installation passed its
+configuration check and restarted once with this revision. A 102-second
+H60A6 test could not establish a fresh complete baseline. A local adapter
+saw the fixture during a short scan, but Home Assistant's managed scanner
+reported no recent connectable advertisement in either fallback check.
+No hardware changes were sent.
+
+The revised migration preview now recognizes the H612F main light along
+with both H80A4 main lights. All three are still waiting for available
+Ultimate entities and the legacy integration still owns UDP 4002.
+An independent discovery matched both H80A4 stored hardware fingerprints,
+and the H612F answered at its configured address with the expected model.
+Reference inspection found existing configuration or dashboard references
+to all three main entities. The live port and entity handover remain open.
