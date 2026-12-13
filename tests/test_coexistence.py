@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 import voluptuous as vol
+from homeassistant import components
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -248,15 +249,14 @@ async def test_fixture_snapshot_uses_only_fresh_connectable_advertisements(
         "coordinators": {entry.entry_id: SimpleNamespace(client=radio)}
     }
     hass.config.components.add("bluetooth")
-    component = "custom_components.govee_ultimate.coexistence.bluetooth"
-    monkeypatch.setattr(f"{component}.MONOTONIC_TIME", lambda: 100)
     scanner_count = Mock(return_value=1)
-    monkeypatch.setattr(f"{component}.async_scanner_count", scanner_count)
+    active_scan = object()
 
     async def scan(source, accepts, matcher, mode, timeout):
         assert source is hass
         assert not accepts(SimpleNamespace(time=99.9))
         assert matcher == {"address": address, "connectable": True}
+        assert mode is active_scan
         assert timeout == 10
         fresh = SimpleNamespace(time=100.1)
         assert accepts(fresh)
@@ -264,7 +264,17 @@ async def test_fixture_snapshot_uses_only_fresh_connectable_advertisements(
             raise TimeoutError
         return fresh
 
-    monkeypatch.setattr(f"{component}.async_process_advertisements", scan)
+    monkeypatch.setattr(
+        components,
+        "bluetooth",
+        SimpleNamespace(
+            MONOTONIC_TIME=lambda: 100,
+            async_scanner_count=scanner_count,
+            async_process_advertisements=scan,
+            BluetoothScanningMode=SimpleNamespace(ACTIVE=active_scan),
+        ),
+        raising=False,
+    )
 
     async def snapshot():
         return await hass.services.async_call(

@@ -9,7 +9,6 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 import voluptuous as vol
-from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.const import ATTR_ENTITY_ID, STATE_ON
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
@@ -31,6 +30,7 @@ from .core.ble_protocol import (
 from .core.effects import RING_SEGMENTS, RingEffect, parse_ring_effect
 
 H60A6_PROVIDER = "govee_h60a6_local"
+_BLUETOOTH_DOMAIN = "bluetooth"
 _BLE_ADDRESS = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}", re.IGNORECASE)
 _FIXTURE_QUERY_TIMEOUT = 12
 _FIXTURE_SCAN_SECONDS = 10
@@ -417,11 +417,15 @@ class CoexistenceActions:
             if (
                 not isinstance(address, str)
                 or _BLE_ADDRESS.fullmatch(address) is None
-                or bluetooth.DOMAIN not in self.hass.config.components
+                or _BLUETOOTH_DOMAIN not in self.hass.config.components
             ):
                 raise HomeAssistantError(
                     "The H60A6 Bluetooth state could not be read."
                 ) from None
+
+        # The running Bluetooth integration has already loaded the module and
+        # its platform requirements. LAN-only installations never import it.
+        from homeassistant.components import bluetooth
 
         if not bluetooth.async_scanner_count(self.hass, connectable=True):
             raise HomeAssistantError(
