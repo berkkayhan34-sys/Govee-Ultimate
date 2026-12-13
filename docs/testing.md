@@ -336,7 +336,12 @@ apply through simulated Home Assistant service responses.
 The Home Assistant tests cover refusing a changed baseline, rejecting a
 boolean color channel, sending only the changed segment mask, reporting
 an unconfirmed write, and isolating saved designs across config entries.
-Physical segment order and applied colors still require a live H60A6.
+The read-only snapshot test simulates one link failure followed by a
+successful reconnect. It also checks that two failures stop the action
+and an incomplete ring does not trigger a retry. No device write is
+made by these query attempts. The apply action can retry only the
+pre-write query. Physical segment order and applied colors still require
+a live H60A6.
 
 On 2026-12-13 the installed design service returned an empty preset slot.
 The H60A6 was initially off. Its Bluetooth segment action did not return

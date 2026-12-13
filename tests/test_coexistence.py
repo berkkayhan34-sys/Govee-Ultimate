@@ -144,13 +144,24 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
         await snapshot()
     read.assert_not_awaited()
     hass.states.async_set(main.entity_id, "on")
+    read.side_effect = [OSError("fixture link disconnected"), status]
     result = await snapshot()
+    assert read.await_count == 2
     assert result["ring"] == [{"rgb": [8, 48, 20], "brightness": 45}] * 12
     assert result["center"] == {"on": True, "rgb": [8, 16, 28]}
 
+    read.side_effect = [OSError("fixture link disconnected"), None]
+    with pytest.raises(
+        HomeAssistantError, match="did not return a Bluetooth segment status"
+    ):
+        await snapshot()
+    assert read.await_count == 4
+
+    read.side_effect = None
     status.ring_segments.pop()
     with pytest.raises(HomeAssistantError, match="all 12"):
         await snapshot()
+    assert read.await_count == 5
     write.assert_not_awaited()
 
 

@@ -302,14 +302,23 @@ class CoexistenceActions:
         provider = self.hass.data.get(H60A6_PROVIDER, {})
         return provider.get("coordinators", {}).get(entry.entry_id)
 
-    async def _read_static_ring(self, client):
-        state = await client.async_get_ble_status(timeout=4)
-        if (
-            state is None
-            or not state.is_on
-            or state.color_temp_kelvin
-            or state.scene_code is not None
-        ):
+    async def _read_static_ring(self, client, *, retry: bool = False):
+        # The provider closes a failed Bluetooth session before raising.
+        # One new read can recover a disconnect without replaying a light command.
+        attempts = 2 if retry else 1
+        state = None
+        for _ in range(attempts):
+            try:
+                state = await client.async_get_ble_status(timeout=3)
+            except Exception:
+                continue
+            if state is not None:
+                break
+        if state is None:
+            raise HomeAssistantError(
+                "The H60A6 did not return a Bluetooth segment status."
+            )
+        if not state.is_on or state.color_temp_kelvin or state.scene_code is not None:
             raise HomeAssistantError("The H60A6 must be in static RGB mode.")
         if len(state.ring_segments) != RING_SEGMENTS:
             raise HomeAssistantError("The H60A6 did not report all 12 ring segments.")
@@ -323,8 +332,8 @@ class CoexistenceActions:
             raise HomeAssistantError("Turn on the H60A6 to read its segments.")
         self._reserve(entity_id)
         try:
-            async with asyncio.timeout(7):
-                state = await self._read_static_ring(client)
+            async with asyncio.timeout(9):
+                state = await self._read_static_ring(client, retry=True)
         except HomeAssistantError:
             raise
         except Exception:
@@ -371,8 +380,8 @@ class CoexistenceActions:
         stop = self._reserve(entity_id).stop
         writing = False
         try:
-            async with asyncio.timeout(15):
-                before = await self._read_static_ring(client)
+            async with asyncio.timeout(17):
+                before = await self._read_static_ring(client, retry=True)
                 if tuple(tuple(rgb) for _, rgb in before.ring_segments) != baseline:
                     raise HomeAssistantError(
                         "The ring changed. Read its current colors before applying."
