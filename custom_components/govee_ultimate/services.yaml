@@ -323,6 +323,17 @@ load_ring_design:
         entity:
           domain: light
 
+get_fixture_state:
+  name: Read the H60A6 fixture state over Bluetooth
+  description: Read power, white or RGB values, scene code and reported zones without changing the light.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+
 get_segment_state:
   name: Read H60A6 segment colors
   description: Return a fresh static RGB ring and center snapshot over Bluetooth.

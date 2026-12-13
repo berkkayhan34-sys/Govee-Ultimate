@@ -16,6 +16,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.govee_ultimate.coexistence import (
     APPLY_RING,
+    GET_FIXTURE_STATE,
     GET_SEGMENT_STATE,
     H60A6_PROVIDER,
     LIST_LOCAL_SCENES,
@@ -114,7 +115,9 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
     )
     status = SimpleNamespace(
         is_on=True,
+        brightness=60,
         color_temp_kelvin=0,
+        rgb=(8, 16, 28),
         scene_code=None,
         ring_segments=[(45, (8, 48, 20))] * 12,
         center_on=True,
@@ -163,6 +166,26 @@ async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssist
     with pytest.raises(HomeAssistantError, match="all 12"):
         await snapshot()
     assert read.await_count == 5
+    status.is_on = False
+    status.color_temp_kelvin = 4000
+    hass.states.async_set(main.entity_id, "off")
+    raw = await hass.services.async_call(
+        DOMAIN,
+        GET_FIXTURE_STATE,
+        {"entity_id": main.entity_id},
+        blocking=True,
+        return_response=True,
+    )
+    assert raw == {
+        "on": False,
+        "brightness_pct": 60,
+        "color_temp_kelvin": 4000,
+        "rgb": [8, 16, 28],
+        "scene_code": None,
+        "ring": None,
+        "center": {"on": True, "rgb": [8, 16, 28]},
+    }
+    assert read.await_count == 6
     write.assert_not_awaited()
 
 

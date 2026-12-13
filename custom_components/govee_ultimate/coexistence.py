@@ -33,6 +33,7 @@ SET_SEGMENT = "set_segment_color"
 SET_SEGMENTS = "set_segments"
 SET_RING_BRIGHTNESS = "set_segment_brightness"
 GET_SEGMENT_STATE = "get_segment_state"
+GET_FIXTURE_STATE = "get_fixture_state"
 APPLY_RING = "apply_ring_design"
 SAVE_RING = "save_ring_design"
 LOAD_RING = "load_ring_design"
@@ -197,6 +198,14 @@ class CoexistenceActions:
         async_register_admin_service(
             self.hass,
             DOMAIN,
+            GET_FIXTURE_STATE,
+            self._get_fixture_state,
+            schema=_ENTITY,
+            supports_response=SupportsResponse.ONLY,
+        )
+        async_register_admin_service(
+            self.hass,
+            DOMAIN,
             APPLY_RING,
             self._apply_ring_design,
             schema=vol.Schema(
@@ -248,6 +257,7 @@ class CoexistenceActions:
             SET_SEGMENTS,
             SET_RING_BRIGHTNESS,
             GET_SEGMENT_STATE,
+            GET_FIXTURE_STATE,
             APPLY_RING,
             SAVE_RING,
             LOAD_RING,
@@ -335,7 +345,7 @@ class CoexistenceActions:
         provider = self.hass.data.get(H60A6_PROVIDER, {})
         return provider.get("coordinators", {}).get(entry.entry_id)
 
-    async def _read_static_ring(self, client, *, retry: bool = False):
+    async def _read_ble_status(self, client, *, retry: bool = False):
         # The provider closes a failed Bluetooth session before raising.
         # One new read can recover a disconnect without replaying a light command.
         attempts = 2 if retry else 1
@@ -351,11 +361,50 @@ class CoexistenceActions:
             raise HomeAssistantError(
                 "The H60A6 did not return a Bluetooth segment status."
             )
+        return state
+
+    async def _read_static_ring(self, client, *, retry: bool = False):
+        state = await self._read_ble_status(client, retry=retry)
         if not state.is_on or state.color_temp_kelvin or state.scene_code is not None:
             raise HomeAssistantError("The H60A6 must be in static RGB mode.")
         if len(state.ring_segments) != RING_SEGMENTS:
             raise HomeAssistantError("The H60A6 did not report all 12 ring segments.")
         return state
+
+    async def _get_fixture_state(self, call: ServiceCall) -> dict:
+        """Report the physical snapshot even when power or RGB mode is off."""
+        entity_id = call.data[ATTR_ENTITY_ID]
+        entry = self._target(entity_id)
+        client = self.bluetooth_client(entry)
+        self._reserve(entity_id)
+        try:
+            async with asyncio.timeout(9):
+                state = await self._read_ble_status(client, retry=True)
+        except TimeoutError:
+            raise HomeAssistantError(
+                "The H60A6 Bluetooth state query timed out."
+            ) from None
+        finally:
+            self._release(entity_id)
+        return {
+            "on": state.is_on,
+            "brightness_pct": state.brightness,
+            "color_temp_kelvin": state.color_temp_kelvin or None,
+            "rgb": list(state.rgb),
+            "scene_code": state.scene_code,
+            "ring": [
+                {"rgb": list(rgb), "brightness": brightness}
+                for brightness, rgb in state.ring_segments
+            ]
+            if len(state.ring_segments) == RING_SEGMENTS
+            else None,
+            "center": {
+                "on": state.center_on,
+                "rgb": list(state.center_rgb),
+            }
+            if state.center_rgb is not None
+            else None,
+        }
 
     async def _get_segment_state(self, call: ServiceCall) -> dict:
         entity_id = call.data[ATTR_ENTITY_ID]

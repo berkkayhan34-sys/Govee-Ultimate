@@ -353,7 +353,11 @@ successful reconnect. It also checks that two failures stop the action
 and an incomplete ring does not trigger a retry. No device write is
 made by these query attempts. The apply action can retry only the
 pre-write query. Physical segment order and applied colors still require
-a live H60A6.
+a live H60A6. The administrator-only `govee_ultimate.get_fixture_state`
+action also reads the original power, Kelvin, brightness and available
+zones when the fixture is off or in white mode. An incomplete ring is
+reported as null. It sends no light commands and can capture a fixture
+snapshot before temporary hardware tests.
 
 The per-segment dimming tests check exact plaintext bytes and mask, skip
 selected positions that are already at the desired level, reject off
