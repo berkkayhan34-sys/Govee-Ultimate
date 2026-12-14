@@ -1,0 +1,499 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+migration_preview:
+  name: Preview Govee migration candidates
+  description: List possible replacements for legacy light entities without changing configuration or lights.
+
+migration_prepare:
+  name: Prepare a Govee light ID transfer
+  description: Record the identity of one legacy main light in private storage before removing it.
+  fields:
+    legacy_entity_id:
+      name: Existing legacy light
+      required: true
+      selector:
+        entity:
+          domain: light
+    confirm:
+      name: Confirm preparing this light and replacing any earlier plan
+      required: true
+      selector:
+        boolean:
+
+migration_adopt:
+  name: Adopt a prepared legacy light ID
+  description: Transfer the ID to the verified Ultimate light. The optional retirement step applies only to the prepared, disabled legacy record.
+  fields:
+    legacy_entity_id:
+      name: Prepared legacy light ID
+      required: true
+      selector:
+        text:
+    retire_disabled_legacy:
+      name: Retire the prepared disabled legacy record
+      description: Keep the recoverable old record in Home Assistant and give its ID to the online replacement.
+      selector:
+        boolean:
+    confirm:
+      name: Confirm renaming the Ultimate replacement
+      required: true
+      selector:
+        boolean:
+
+set_segment_color:
+  name: Set H60A6 zone color over Bluetooth
+  description: Send a ring or center color through the configured H60A6 Local Bluetooth connection.
+  fields:
+    entity_id:
+      name: Main light
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: govee_h60a6_local
+              domain: light
+    segment:
+      name: Zone
+      required: true
+      selector:
+        select:
+          options:
+            - ring
+            - center
+    rgb_color:
+      name: RGB color
+      required: true
+      selector:
+        color_rgb:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+stop_effect:
+  name: Stop an H60A6 preview
+  description: Stop the selected light's running preview and wait for its original ring to be verified.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+    confirm:
+      name: Confirm stopping the preview
+      required: true
+      selector:
+        boolean:
+
+play_effect:
+  name: Preview H60A6 moving point
+  description: Run a bounded Bluetooth animation on a powered-on H60A6 in static RGB mode. The result includes frame count and ring restoration.
+  fields:
+    entity_id:
+      name: Main light
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: govee_h60a6_local
+              domain: light
+    frames_per_second:
+      name: Frame rate override
+      selector:
+        number:
+          min: 1
+          max: 12
+          mode: box
+    palette:
+      name: Moving point palette
+      description: One to five RGB triples, cycled once per revolution.
+      example: [[64, 0, 0], [0, 32, 64]]
+      selector:
+        object:
+    clockwise:
+      name: Follow the ring's ascending segment order
+      selector:
+        boolean:
+    arm_delay_ms:
+      name: Delay before the first frame in milliseconds
+      required: true
+      selector:
+        number:
+          min: 80
+          max: 2000
+          mode: box
+    duration:
+      name: Duration in seconds
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 30
+          mode: box
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+list_diy_scenes:
+  name: List Govee DIY scenes
+  description: Return the DIY scene names published for this light by the configured account.
+  fields:
+    entity_id:
+      name: Govee light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+
+play_diy_scene:
+  name: Play a Govee DIY scene
+  description: Run an exact scene name from the configured account's catalogue for this light.
+  fields:
+    entity_id:
+      name: Govee light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    scene:
+      name: Exact scene name
+      required: true
+      selector:
+        text:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+cloud_capabilities:
+  name: Read Govee cloud capabilities
+  description: List snapshots, music modes, segment settings, and switches that Govee reports for this light.
+  fields:
+    entity_id:
+      name: Govee light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+
+set_cloud_segments:
+  name: Change Govee cloud segments
+  description: Set color or brightness on the selected zero-based segments of an already-on light.
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    control:
+      required: true
+      selector:
+        select:
+          options: [rgb, brightness]
+    segments:
+      description: List of zero-based segment IDs reported by the capability action.
+      required: true
+      selector:
+        object:
+    value:
+      description: Packed RGB integer or brightness percent, according to the selected control.
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 16777215
+          mode: box
+    confirm:
+      required: true
+      selector:
+        boolean:
+
+set_cloud_toggle:
+  name: Change a Govee cloud switch
+  description: Set the main light, background light, or gradient switch when advertised by the device.
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    toggle:
+      required: true
+      selector:
+        select:
+          options: [mainLightToggle, backgroundLightToggle, gradientToggle]
+    enabled:
+      required: true
+      selector:
+        boolean:
+    confirm:
+      required: true
+      selector:
+        boolean:
+
+play_cloud_snapshot:
+  name: Play a Govee snapshot
+  description: Play an exact named snapshot advertised for this light.
+  fields:
+    entity_id:
+      name: Govee light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    scene:
+      name: Exact snapshot name
+      required: true
+      selector:
+        text:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+play_factory_scene:
+  name: Play an original Govee scene
+  description: Play the exact factory scene published for this light by the official Govee Platform API.
+  fields:
+    entity_id:
+      name: Govee light
+      required: true
+      selector:
+        entity:
+          domain: light
+    scene:
+      name: Original scene name
+      required: true
+      selector:
+        text:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+play_cloud_music:
+  name: Play a Govee music mode
+  description: Start a music mode supported by the selected light's Govee cloud capabilities.
+  fields:
+    entity_id:
+      name: Govee light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    mode:
+      name: Music mode ID
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 255
+          mode: box
+    sensitivity:
+      name: Sensitivity
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: slider
+    auto_color:
+      name: Automatic color
+      selector:
+        boolean:
+    rgb:
+      name: Packed RGB integer
+      selector:
+        number:
+          min: 0
+          max: 16777215
+          mode: box
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+apply_ring_design:
+  name: Apply an H60A6 ring design
+  description: Apply changed RGB segments after checking the complete original ring, then verify the result over Bluetooth.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+    baseline:
+      name: Current 12 RGB colors in segment order
+      required: true
+      selector:
+        object:
+    colors:
+      name: Desired 12 RGB colors in segment order
+      required: true
+      selector:
+        object:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+save_ring_design:
+  name: Save an H60A6 ring design
+  description: Replace the saved ring design in Home Assistant without writing to the light.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+    colors:
+      name: Desired 12 RGB colors in segment order
+      required: true
+      selector:
+        object:
+    confirm:
+      name: Confirm replacement of the saved design
+      required: true
+      selector:
+        boolean:
+
+load_ring_design:
+  name: Load the saved H60A6 ring design
+  description: Read the saved ring design without writing to the light.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+
+get_fixture_state:
+  name: Read the H60A6 fixture state over Bluetooth
+  description: Read power, white or RGB values, scene code and reported zones without changing the light.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+
+get_segment_state:
+  name: Read H60A6 segment colors
+  description: Return a fresh static RGB ring and center snapshot over Bluetooth.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+
+set_segment_brightness:
+  name: Set H60A6 ring segment brightness
+  description: Change the selected ring segments in static RGB mode and verify the full ring over Bluetooth.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+    segments:
+      name: Ring segment numbers from 1 to 12
+      required: true
+      selector:
+        object:
+    brightness_pct:
+      name: Brightness
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 100
+          unit_of_measurement: "%"
+    confirm:
+      name: Confirm ring brightness change
+      required: true
+      selector:
+        boolean:
+
+set_segments:
+  name: Set H60A6 ring segments
+  description: Set one RGB color on selected ring indices in static RGB mode and verify it over Bluetooth.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    segments:
+      name: Ring indices from 1 to 12
+      required: true
+      example: [1, 4, 8]
+      selector:
+        object:
+    rgb_color:
+      name: RGB color
+      required: true
+      selector:
+        color_rgb:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:
+
+list_local_scenes:
+  name: List H60A6 local scenes
+  description: Return the selected light's scene names and categories.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          domain: light
+
+play_local_scene:
+  name: Play an H60A6 Bluetooth scene
+  description: Play an exact named H60A6 Local catalogue scene and verify its code on the powered-on fixture.
+  fields:
+    entity_id:
+      name: H60A6 main light
+      required: true
+      selector:
+        entity:
+          filter:
+            - domain: light
+    scene:
+      name: Exact local catalogue scene name
+      required: true
+      example: "Scene: Ocean"
+      selector:
+        text:
+    confirm:
+      name: Confirm light change
+      required: true
+      selector:
+        boolean:

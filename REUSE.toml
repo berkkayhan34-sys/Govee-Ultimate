@@ -5,9 +5,11 @@ version = 1
 path = [
     "hacs.json",
     "custom_components/govee_ultimate/manifest.json",
+    "custom_components/govee_ultimate/home_control.json",
     "custom_components/govee_ultimate/strings.json",
     "custom_components/govee_ultimate/translations/*.json",
     "custom_components/govee_ultimate/brand/icon.png",
+    "custom_components/govee_ultimate/catalogue/*.json",
     "uv.lock",
 ]
 precedence = "aggregate"
