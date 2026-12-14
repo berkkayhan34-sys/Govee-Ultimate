@@ -1,6 +1,11 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Changelog
 
+## Unreleased
+
+- Play H60A6 presets that require only a scene activation. Verify device
+  power and the returned scene code using fresh Bluetooth status.
+
 ## 0.2.2
 
 - Add Home Control pages for per-light brightness, categorized H60A6

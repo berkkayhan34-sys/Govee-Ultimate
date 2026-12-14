@@ -25,6 +25,7 @@ from custom_components.govee_ultimate.coexistence import (
     LIST_LOCAL_SCENES,
     LOAD_RING,
     PLAY_EFFECT,
+    PLAY_LOCAL_SCENE,
     SAVE_RING,
     SET_RING_BRIGHTNESS,
     SET_SEGMENT,
@@ -205,6 +206,91 @@ async def test_local_scene_metadata_excludes_transport_data(hass: HomeAssistant)
             blocking=True,
             return_response=True,
         )
+
+
+@pytest.mark.parametrize(
+    "outcome", ["confirmed", "builtin", "off", "interrupted", "wrong_scene"]
+)
+async def test_local_scene_uses_fresh_power_and_scene_readback(hass, outcome):
+    await _setup(hass)
+    entry = MockConfigEntry(domain=H60A6_PROVIDER, data={"sku": "H60A6"})
+    entry.add_to_hass(hass)
+    entry._async_set_state(hass, ConfigEntryState.LOADED, None)
+    light = er.async_get(hass).async_get_or_create(
+        "light", H60A6_PROVIDER, f"{entry.entry_id}_main", config_entry=entry
+    )
+    hass.states.async_set(light.entity_id, "on")
+    # Short status replies and A4 frames use the documented layouts.
+    rgb = bytes.fromhex("ac 00 01 00 0c 03 00 01 01 01 04 01 0f 05 04 15 01 00 00 bc")
+    off = bytes.fromhex("ac 00 01 00 06 03 00 01 01 00 04 01 0f 00 00 00 00 00 00 a2")
+    native = bytes.fromhex(
+        "ac 00 01 00 0b 03 00 01 01 01 04 01 0f 05 03 04 34 12 00 8a"
+    )
+    read = AsyncMock(
+        side_effect=[
+            [off if outcome == "off" else rgb],
+            [rgb if outcome == "wrong_scene" else native],
+        ]
+    )
+    write = AsyncMock(
+        side_effect=OSError("lost link") if outcome == "interrupted" else None
+    )
+    legacy_read = AsyncMock()
+    client = SimpleNamespace(
+        ble_enabled=True,
+        async_get_ble_status=legacy_read,
+        ble=SimpleNamespace(async_send_packets=write, async_query_status=read),
+    )
+    refresh = AsyncMock()
+    hass.data[H60A6_PROVIDER] = {
+        "coordinators": {
+            entry.entry_id: SimpleNamespace(
+                client=client,
+                scenes={
+                    "Scene: Example": SimpleNamespace(
+                        scene_code=0x1234,
+                        scene_param="" if outcome == "builtin" else "UCABAg==",
+                    )
+                },
+                async_refresh_status=refresh,
+            )
+        }
+    }
+
+    async def play():
+        await hass.services.async_call(
+            DOMAIN,
+            PLAY_LOCAL_SCENE,
+            {"entity_id": light.entity_id, "scene": "Scene: Example", "confirm": True},
+            blocking=True,
+        )
+
+    if outcome == "off":
+        with pytest.raises(HomeAssistantError, match="changed before"):
+            await play()
+        write.assert_not_awaited()
+    else:
+        if outcome in {"confirmed", "builtin"}:
+            await play()
+            refresh.assert_awaited_once()
+        else:
+            with pytest.raises(
+                HomeAssistantError, match="could not be confirmed|did not confirm"
+            ):
+                await play()
+            refresh.assert_not_awaited()
+        activation = bytes.fromhex(
+            "33 05 04 34 12 00 00 00 00 00 00 00 00 00 00 00 00 00 00 14"
+        )
+        expected = [activation]
+        if outcome != "builtin":
+            expected[:0] = [
+                bytes.fromhex("a4 00 00 01 02 00 58 20 01 02 dc"),
+                bytes.fromhex("a4 ff ff a4"),
+            ]
+        write.assert_awaited_once_with(expected)
+    assert read.await_count == (1 if outcome in {"off", "interrupted"} else 2)
+    legacy_read.assert_not_awaited()
 
 
 async def test_segment_snapshot_requires_complete_static_status(hass: HomeAssistant):

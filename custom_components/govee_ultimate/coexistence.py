@@ -826,33 +826,49 @@ class CoexistenceActions:
         coordinator = self._coordinator(entry)
         scene = getattr(coordinator, "scenes", {}).get(call.data["scene"])
         payload = getattr(scene, "scene_param", None)
-        if not isinstance(payload, str) or not 1 <= len(payload) <= 4 * (
+        code = getattr(scene, "scene_code", None)
+        if not isinstance(payload, str) or len(payload) > 4 * (
             (MAX_SCENE_BYTES + 2) // 3
         ):
             raise HomeAssistantError(
                 "This scene has no supported local H60A6 catalogue payload."
             )
         try:
-            frames = h60a6_scene(
-                scene.scene_code, base64.b64decode(payload, validate=True)
-            )
+            frames = h60a6_scene(code, base64.b64decode(payload, validate=True))
         except Base64Error, ValueError, TypeError:
             raise HomeAssistantError(
                 "The local scene payload is invalid or unsupported."
             ) from None
         if not self.hass.states.is_state(entity_id, STATE_ON):
             raise HomeAssistantError("Turn on the H60A6 before playing a local scene.")
-        self._reserve(entity_id)
+        operation = self._reserve(entity_id)
         try:
             async with asyncio.timeout(25):
+                before = await self._read_ble_status(client, retry=True)
+                if (
+                    not before.is_on
+                    or operation.stop.is_set()
+                    or self._target(entity_id) is not entry
+                    or not self.hass.states.is_state(entity_id, STATE_ON)
+                    or self.bluetooth_client(entry) is not client
+                ):
+                    raise HomeAssistantError(
+                        "The H60A6 changed before the local scene was sent."
+                    )
                 # Use the provider's locked batch writer for encryption and inter-frame pacing.
                 await client.ble.async_send_packets(list(frames))
-                actual = await client.async_get_ble_status(timeout=3)
-                if actual is None or actual.scene_code != scene.scene_code:
+                actual = await self._read_ble_status(client, retry=True)
+                if not actual.is_on or actual.scene_code != code:
                     raise HomeAssistantError(
                         "The H60A6 did not confirm the selected local scene."
                     )
                 await coordinator.async_refresh_status()
+        except asyncio.CancelledError:
+            if asyncio.current_task().cancelling():
+                raise
+            raise HomeAssistantError(
+                "The local Bluetooth scene could not be confirmed."
+            ) from None
         except HomeAssistantError:
             raise
         except Exception:

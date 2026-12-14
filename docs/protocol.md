@@ -184,4 +184,14 @@ gets the empty `A4 FF FF A4` terminator. The scene code follows in the
 existing `33 05 04` activation frame. The design specification
 section 9.3 and the [H60A6 transport reference](https://github.com/steku/govee-h60a6-local)
 describe the framing and pacing. The provider owns Bluetooth pairing,
-encryption and the locked write batch.
+encryption and the locked write batch. The scene action reads power
+over Bluetooth before sending the batch. It accepts completion when
+the reply reports power on and the requested code in mode tag `05`,
+submode `04`, with a little-endian scene code. The action sends one
+batch and retries only the status reads.
+
+An explicitly empty parameter field is valid for a built-in preset
+and sends only the `33 05 04` activation frame. This follows
+H60A6 Local's `protocol.py::build_ble_multipacket_scene_packets`.
+An unavailable catalogue entry or malformed nonempty parameter is
+rejected.
