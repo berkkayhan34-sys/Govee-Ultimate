@@ -6,6 +6,7 @@ import unittest
 from core.ble_protocol import (
     CENTER_MASK,
     RING_MASK,
+    h60a6_scene,
     legacy_scene,
     ring_brightness,
     segment_color,
@@ -53,6 +54,16 @@ class RingBrightnessTests(unittest.TestCase):
 
 
 class LegacySceneTests(unittest.TestCase):
+    def test_builtin_scene_uses_only_activation(self):
+        self.assertEqual(
+            h60a6_scene(0x1234, b""),
+            (
+                bytes.fromhex(
+                    "33 05 04 34 12 00 00 00 00 00 00 00 00 00 00 00 00 00 00 14"
+                ),
+            ),
+        )
+
     def test_header_rewrite_terminal_index_and_activation(self):
         # A length-tagged 16-byte input assembled from the documented A3 layout.
         parameters = bytes.fromhex("50 0D 00 00 00 00 00 00 00 00 00 00 00 00 00 FF")

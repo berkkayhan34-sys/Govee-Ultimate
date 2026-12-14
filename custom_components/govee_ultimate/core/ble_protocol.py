@@ -55,7 +55,9 @@ def legacy_scene(code: int, parameters: bytes) -> tuple[bytes, ...]:
 
 
 def h60a6_scene(code: int, parameters: bytes) -> tuple[bytes, ...]:
-    """Select H60A6 A3 or extended A4 framing from the catalogue header."""
+    """Activate a built-in scene or upload its A3/A4 catalogue parameters."""
+    if parameters == b"":
+        return (_scene_activation(code),)
     if not 3 <= len(parameters) <= MAX_SCENE_BYTES or parameters[0] not in (0x50, 0x58):
         raise ValueError("Invalid H60A6 scene parameters")
     if int.from_bytes(parameters[1:3], "little") == len(parameters) - 3:

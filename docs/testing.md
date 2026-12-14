@@ -554,3 +554,11 @@ each write action. A final Bluetooth snapshot matched initial power,
 global brightness, every segment's color and brightness, and center
 power and color. Physical segment order, long-run radio stability
 and device coverage beyond this H60A6 remain unverified.
+
+The native-scene encoder accepted all 86 entries in the installed H60A6
+catalogue in a read-only audit. It framed 15 as A3 uploads, 60 as A4
+uploads and 11 as built-in activations. The audit checked each
+activation code against the catalogue and made no device writes.
+Action tests cover powered-off devices, an interrupted Bluetooth write,
+and a wrong or correct scene code in the reply. Optical playback
+and other regional catalogues remain unverified.
