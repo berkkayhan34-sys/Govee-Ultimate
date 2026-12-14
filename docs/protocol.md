@@ -51,8 +51,8 @@ describes 20-byte command frames with an XOR of bytes 0–18. The
 describe plaintext `33 05 15 01`, RGB at offsets 4–6, and a 16-bit
 little-endian segment mask at 12–13. The ring is `0x0FFF` and the
 center is `0x1000`. Remaining bytes before the checksum are zero.
-These vectors exercise plaintext framing only. Session negotiation,
-writes to a reachable fixture and state readback are unverified.
+These vectors exercise plaintext framing. See [testing](testing.md)
+for the separate session negotiation, fixture writes and readback checks.
 
 The static ring design reuses this RGB segment command via the existing
 H60A6 Local provider. It groups only changed ring indices with the same
@@ -88,7 +88,8 @@ followed by one percentage byte at offset 4 and a little-endian mask at
 offsets 5–6. Offsets 7–18 are zero and byte 19 is the XOR. Ultimate's ring
 action accepts 1–100%, uses only ring bits, and requires static RGB. It
 compares the full ring before and after, including colors and unselected
-brightness values. Per-segment brightness on hardware is unverified.
+brightness values. A [live segment test](testing.md) confirmed the changed
+value and restored the original ring.
 
 For legacy length-tagged A3 blobs, the same source describes the first
 frame as `A3 00 01 <count>` plus 15 bytes. Continuations use `A3 <sequence>`

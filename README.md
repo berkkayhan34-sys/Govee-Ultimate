@@ -3,7 +3,7 @@
 
 An unofficial Home Assistant integration for local-first control of Govee lighting.
 
-## Current development scope
+## Features and requirements
 
 The integration uses a single hub entry. Enable LAN Control in Govee Home
 for each fixture. When UDP 4002 is occupied, Ultimate starts its actions
@@ -22,7 +22,8 @@ catalogue and checks the device's Bluetooth response.
 `govee_ultimate.set_segments` applies one color to selected ring
 segments in static RGB mode and checks the reported segment colors.
 The separate segment brightness action checks both the selected levels
-and the rest of the ring. Per-segment dimming is hardware-unverified.
+and the rest of the ring. Color and brightness readback were verified
+on an H60A6 using the H60A6 Local provider.
 The **Ring design** page lets you paint individual wedges on the ring.
 Switch to segment selection for gradients and color sampling, or mirror
 the whole draft. You can open it or start a draft while the light is off. It can
@@ -41,12 +42,12 @@ Dashboard authors can use the authenticated [capabilities command](docs/architec
 See the [roadmap](docs/roadmap.md) for implementation and hardware acceptance.
 For an existing installation, see the [migration preview and pilot](docs/manual/migration.md).
 
-## Test installation
+## Install through HACS
 
 1. In Home Assistant Marketplace (HACS), add
    `https://github.com/berkkayhan34-sys/Govee-Ultimate` as a custom Integration repository.
-2. Once the branch used for installation contains the integration, download it.
-3. Restart the test instance if needed, then open **Settings → Devices & services → Add integration → Govee Ultimate**.
+2. Download the latest stable version offered by HACS.
+3. Restart Home Assistant when prompted, then open **Settings → Devices & services → Add integration → Govee Ultimate**.
 4. Confirm setup and verify that the hub is listed once. A repeat setup reports that it is already configured.
 
 See [development checks](docs/testing.md) and [architecture](docs/architecture.md).

@@ -544,3 +544,13 @@ characteristic five times before the sixth read lost the connection.
 That check did not use the Govee packet parser or change the light.
 The retry and segment changes passed
 [GitHub tests, Hassfest and HACS](https://github.com/berkkayhan34-sys/Govee-Ultimate/actions/runs/49181534154).
+
+The same tested revision `7f3e705` passed the live configuration check
+and was loaded with one restart. In a 16-second Bluetooth test, Ultimate
+read an off H60A6 with all twelve ring segments and the center, powered
+it on, changed and restored the color of logical segment 3, and changed
+and restored that segment's brightness. The full ring was read back by
+each write action. A final Bluetooth snapshot matched initial power,
+global brightness, every segment's color and brightness, and center
+power and color. Physical segment order, long-run radio stability
+and device coverage beyond this H60A6 remain unverified.
