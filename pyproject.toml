@@ -1,12 +1,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 [project]
 name = "govee-ultimate"
-version = "0.2.2"
+version = "0.3.1"
 requires-python = ">=3.14.2,<3.15"
 license = "GPL-3.0-or-later"
 
 [dependency-groups]
 dev = [
+    "govee-ble-local==1.10.0",
+    # Home Assistant 2026.10.4's own pins for its bluetooth and usb
+    # integrations, which the tests import and the test harness leaves out.
+    "aiousbwatcher==1.1.2",
+    "bleak==3.0.2",
+    "bleak-retry-connector==4.7.1",
+    "bluetooth-adapters==2.4.0",
+    "bluetooth-auto-recovery==1.6.4",
+    "bluetooth-data-tools==1.29.24",
+    "dbus-fast==5.0.22",
+    "habluetooth==7.1.2",
+    "serialx==1.11.0",
     "pytest-homeassistant-custom-component==0.13.375",
     "ruff==0.17.7",
 ]

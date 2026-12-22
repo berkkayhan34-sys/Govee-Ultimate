@@ -44,6 +44,39 @@
       "last_command_result": {
         "name": "Son komut sonucu"
       }
+    },
+    "light": {
+      "zone_main": {
+        "name": "Orta panel"
+      },
+      "zone_background": {
+        "name": "Halka"
+      },
+      "segment": {
+        "name": "Halka bölümü {number}"
+      },
+      "main": {
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "ultimate_neon": "Neon",
+              "ultimate_sunset": "Gün batımı",
+              "ultimate_full_spectrum": "Tüm renkler",
+              "ultimate_ocean": "Okyanus",
+              "ultimate_aurora": "Kutup ışıkları",
+              "ultimate_fire": "Ateş",
+              "ultimate_radar": "Radar",
+              "ultimate_breathing": "Nefes",
+              "ultimate_rings": "Halkalar",
+              "ultimate_starfield": "Yıldızlar",
+              "ultimate_sun": "Güneş",
+              "ultimate_flower": "Çiçek",
+              "ultimate_spinning_flower": "Dönen çiçek",
+              "ultimate_orbit": "Yörünge"
+            }
+          }
+        }
+      }
     }
   }
 }

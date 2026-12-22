@@ -19,6 +19,20 @@ DEVICE_TEXT = {
     "tr": ("Etkin bağlantı yolu", "Son komut sonucu"),
 }
 
+# The H60A6's zone and ring segment lights; the effects' names come from presets.LABELS.
+LIGHT_TEXT = {
+    "en": {
+        "zone_main": "Centre panel",
+        "zone_background": "Ring",
+        "segment": "Ring segment {number}",
+    },
+    "tr": {
+        "zone_main": "Orta panel",
+        "zone_background": "Halka",
+        "segment": "Halka bölümü {number}",
+    },
+}
+
 
 CLOUD_TEXT = {
     "en": {

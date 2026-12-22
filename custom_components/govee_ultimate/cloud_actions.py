@@ -15,7 +15,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service import async_register_admin_service
 
-from .coexistence import H60A6_PROVIDER
+from .ble import ble_mac_for_lan_id
 from .const import CONF_API_KEY, DOMAIN, ISSUE_INVALID_API_KEY, ISSUE_MISSING_API_KEY
 from .core.lan_protocol import DEVICE_ID, SKU
 from .core.platform_api import (
@@ -215,24 +215,14 @@ class CloudActions:
             ):
                 if device := self._devices.get(entity.unique_id):
                     return device.discovery.sku, device.discovery.device_id
-            if entity.platform == H60A6_PROVIDER and entity.config_entry_id:
-                entry = self._hass.config_entries.async_get_entry(
-                    entity.config_entry_id
-                )
-                if (
-                    entry is not None
-                    and entry.domain == H60A6_PROVIDER
-                    and entry.state is ConfigEntryState.LOADED
-                    and entity.unique_id == f"{entry.entry_id}_main"
-                ):
-                    sku, device_id = entry.data.get("sku"), entry.data.get("device_id")
+                # BLE-primary main lights use the BLE address as unique id;
+                # the cloud knows them by the LAN device id.
+                for device in self._devices.values():
                     if (
-                        isinstance(sku, str)
-                        and SKU.fullmatch(sku)
-                        and isinstance(device_id, str)
-                        and DEVICE_ID.fullmatch(device_id)
+                        ble_mac_for_lan_id(device.discovery.device_id)
+                        == entity.unique_id
                     ):
-                        return sku, device_id
+                        return device.discovery.sku, device.discovery.device_id
             if entity.platform == LAN_PROVIDER and entity.config_entry_id:
                 entry = self._hass.config_entries.async_get_entry(
                     entity.config_entry_id

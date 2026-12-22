@@ -2,19 +2,33 @@
 """Per-device serialization and verification for Govee LAN."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from ipaddress import IPv4Address
 from math import isfinite
 from typing import Protocol
 
-from .lan_protocol import Discovery, Intent, LightState, encode_intent
+from .lan_protocol import (
+    RAZER_OFF,
+    RAZER_ON,
+    RGB,
+    Discovery,
+    Intent,
+    LightState,
+    encode_frames,
+    encode_intent,
+    encode_razer_colours,
+)
 
 COMMAND_SPACING = 0.1
 SETTLE_TIME = 1.0
 DEVICE_TIMEOUT = 45.0
 TRANSITION_INTERVAL = 0.4
 MAX_TRANSITION_STEPS = 60
+STREAM_FPS = 25  # watched on the H612F: faster is no smoother, slower steps
+
+type Painter = Callable[[float], tuple[RGB, ...]]
+"""The picture to show a number of seconds into a stream."""
 
 
 class LanIO(Protocol):
@@ -48,6 +62,7 @@ class LightSession:
         self._assigned = True
         self._superseded = asyncio.Event()
         self._restore_brightness: int | None = None
+        self._stream: asyncio.Task | None = None
         self.state: LightState | None = None
         self.last_command_result: str | None = None
         self.listeners: set[Callable[[], None]] = set()
@@ -71,6 +86,13 @@ class LightSession:
             self.state = None
         self.discovery = discovery
         self._assigned = True
+
+    async def close(self) -> None:
+        """End any stream, handing the light back, then stop using the device."""
+        self._sequence += 1
+        self._superseded.set()
+        await self._end_stream()
+        self.disconnect()
 
     def disconnect(self) -> None:
         """Stop using an address that no longer belongs to this device."""
@@ -104,6 +126,7 @@ class LightSession:
             async with self._lock:
                 if sequence != self._sequence:
                     return
+                await self._end_stream()
                 if not self._assigned:
                     raise OSError("Govee LAN device has no assigned address")
                 discovery = self.discovery
@@ -167,6 +190,130 @@ class LightSession:
             raise CommandUnconfirmedError from error
         finally:
             self._notify()
+
+    async def play_frames(self, frames: tuple[bytes, ...]) -> None:
+        """Turn the light on (confirmed), then hand it Bluetooth-format frames to run itself.
+
+        Used for the light's own scenes. The status reply does not say which
+        scene plays, so only the power-on is confirmed.
+        """
+        packet = encode_frames(frames)  # refuse bad frames before anything is sent
+
+        async def run(discovery: Discovery, sequence: int, _: asyncio.Event) -> None:
+            await self._send((packet,), discovery, sequence=sequence)
+
+        await self._after_power_on(run)
+
+    async def stream(self, painter: Painter) -> None:
+        """Turn the light on (confirmed), then keep sending it pictures until another command.
+
+        Returns once the stream runs. It ends when a newer command arrives
+        (which waits for it to end), the light reports itself off, or the
+        address goes; the light then returns to what it showed before.
+        """
+        encode_razer_colours(
+            painter(0.0)
+        )  # refuse a bad painter before anything is sent
+
+        async def run(
+            discovery: Discovery, sequence: int, superseded: asyncio.Event
+        ) -> None:
+            if await self._send((RAZER_ON,), discovery, sequence=sequence):
+                self._stream = asyncio.create_task(
+                    self._run_stream(painter, discovery, sequence, superseded),
+                    name=f"govee_ultimate stream {discovery.device_id}",
+                )
+
+        await self._after_power_on(run)
+
+    async def _after_power_on(
+        self,
+        then: Callable[[Discovery, int, asyncio.Event], Awaitable[None]],
+    ) -> None:
+        # The power-on and what follows are one command: a newer command, even
+        # one sent during the power-on, supersedes both.
+        self._sequence += 1
+        sequence = self._sequence
+        self._superseded.set()
+        superseded = self._superseded = asyncio.Event()
+        power = Intent(on=True)
+        try:
+            async with self._lock:
+                if sequence != self._sequence:
+                    return
+                await self._end_stream()
+                if not self._assigned:
+                    raise OSError("Govee LAN device has no assigned address")
+                discovery = self.discovery
+                for attempt in range(2):
+                    if not await self._send(
+                        self._encode(power), discovery, sequence=sequence
+                    ):
+                        return
+                    if await self._verify(power, sequence):
+                        break
+                    if attempt:
+                        self.last_command_result = "unconfirmed"
+                        raise CommandUnconfirmedError
+                # _verify also returns when a newer command took over.
+                if sequence != self._sequence:
+                    return
+                await then(discovery, sequence, superseded)
+                if sequence == self._sequence:
+                    self._restore_brightness = None
+                    self.last_command_result = "sent"
+        except OSError as error:
+            if sequence == self._sequence:
+                self.last_command_result = "transport_error"
+            raise CommandUnconfirmedError from error
+        finally:
+            self._notify()
+
+    async def _run_stream(
+        self,
+        painter: Painter,
+        discovery: Discovery,
+        sequence: int,
+        superseded: asyncio.Event,
+    ) -> None:
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        sent = 0
+        try:
+            while (
+                sequence == self._sequence
+                and self._assigned
+                and self.discovery == discovery
+                and (self.state is None or self.state.on)
+            ):
+                self._io.send(
+                    discovery.host,
+                    encode_razer_colours(painter(loop.time() - started)),
+                )
+                sent += 1
+                delay = started + sent / STREAM_FPS - loop.time()
+                if delay > 0:
+                    try:
+                        await asyncio.wait_for(superseded.wait(), delay)
+                    except TimeoutError:
+                        pass
+        except OSError:
+            if sequence == self._sequence:
+                self.last_command_result = "transport_error"
+        finally:
+            # Hand the light back unless its address went to another device.
+            if self._assigned and self.discovery == discovery:
+                try:
+                    self._io.send(discovery.host, RAZER_OFF)
+                except OSError:
+                    if sequence == self._sequence:
+                        self.last_command_result = "transport_error"
+
+    async def _end_stream(self) -> None:
+        """Wait for a running stream to hand the light back (the caller already superseded it)."""
+        if (task := self._stream) is not None:
+            self._stream = None
+            await task
 
     async def _verify(self, intent: Intent, sequence: int) -> bool:
         await asyncio.sleep(SETTLE_TIME)

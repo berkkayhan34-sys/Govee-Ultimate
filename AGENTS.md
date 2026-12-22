@@ -8,5 +8,6 @@
 - Never expose credentials. Admin-only and destructive actions require `confirm: true`.
 - Get explicit approval for each live restart or hardware test that changes a light.
 - Use a work branch and pull request for changes to `main`.
-- Follow `docs/testing.md`. Regenerate translation files via `scripts/generate_services.py`.
+- Follow `docs/testing.md`. Regenerate translation files via `scripts/generate_services.py`
+  and `home_control.json` via `scripts/generate_home_control.py`.
 - License: GPL-3.0-or-later. Preserve third-party notices where applicable.

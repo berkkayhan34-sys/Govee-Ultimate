@@ -20,6 +20,10 @@ class GoveeEntity(Entity):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, discovery.device_id)},
             manufacturer="Govee",
+            # The model as well as the model id: Home Assistant's frontend is
+            # given the model only, and Home Control's catalogue entries for a
+            # model (home_control.json) are matched by it.
+            model=discovery.sku,
             model_id=discovery.sku,
             name=discovery.sku,
             sw_version=discovery.wifi_version,

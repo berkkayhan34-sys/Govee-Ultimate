@@ -1,142 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-migration_preview:
-  name: Preview Govee migration candidates
-  description: List possible replacements for legacy light entities without changing configuration or lights.
-
-migration_prepare:
-  name: Prepare a Govee light ID transfer
-  description: Record the identity of one legacy main light in private storage before removing it.
-  fields:
-    legacy_entity_id:
-      name: Existing legacy light
-      required: true
-      selector:
-        entity:
-          domain: light
-    confirm:
-      name: Confirm preparing this light and replacing any earlier plan
-      required: true
-      selector:
-        boolean:
-
-migration_adopt:
-  name: Adopt a prepared legacy light ID
-  description: Transfer the ID to the verified Ultimate light. The optional retirement step applies only to the prepared, disabled legacy record.
-  fields:
-    legacy_entity_id:
-      name: Prepared legacy light ID
-      required: true
-      selector:
-        text:
-    retire_disabled_legacy:
-      name: Retire the prepared disabled legacy record
-      description: Keep the recoverable old record in Home Assistant and give its ID to the online replacement.
-      selector:
-        boolean:
-    confirm:
-      name: Confirm renaming the Ultimate replacement
-      required: true
-      selector:
-        boolean:
-
-set_segment_color:
-  name: Set H60A6 zone color over Bluetooth
-  description: Send a ring or center color through the configured H60A6 Local Bluetooth connection.
-  fields:
-    entity_id:
-      name: Main light
-      required: true
-      selector:
-        entity:
-          filter:
-            - integration: govee_h60a6_local
-              domain: light
-    segment:
-      name: Zone
-      required: true
-      selector:
-        select:
-          options:
-            - ring
-            - center
-    rgb_color:
-      name: RGB color
-      required: true
-      selector:
-        color_rgb:
-    confirm:
-      name: Confirm light change
-      required: true
-      selector:
-        boolean:
-
-stop_effect:
-  name: Stop an H60A6 preview
-  description: Stop the selected light's running preview and wait for its original ring to be verified.
-  fields:
-    entity_id:
-      name: H60A6 main light
-      required: true
-      selector:
-        entity:
-          domain: light
-    confirm:
-      name: Confirm stopping the preview
-      required: true
-      selector:
-        boolean:
-
-play_effect:
-  name: Preview H60A6 moving point
-  description: Run a bounded Bluetooth animation on a powered-on H60A6 in static RGB mode. The result includes frame count and ring restoration.
-  fields:
-    entity_id:
-      name: Main light
-      required: true
-      selector:
-        entity:
-          filter:
-            - integration: govee_h60a6_local
-              domain: light
-    frames_per_second:
-      name: Frame rate override
-      selector:
-        number:
-          min: 1
-          max: 12
-          mode: box
-    palette:
-      name: Moving point palette
-      description: One to five RGB triples, cycled once per revolution.
-      example: [[64, 0, 0], [0, 32, 64]]
-      selector:
-        object:
-    clockwise:
-      name: Follow the ring's ascending segment order
-      selector:
-        boolean:
-    arm_delay_ms:
-      name: Delay before the first frame in milliseconds
-      required: true
-      selector:
-        number:
-          min: 80
-          max: 2000
-          mode: box
-    duration:
-      name: Duration in seconds
-      required: true
-      selector:
-        number:
-          min: 1
-          max: 30
-          mode: box
-    confirm:
-      name: Confirm light change
-      required: true
-      selector:
-        boolean:
-
 list_diy_scenes:
   name: List Govee DIY scenes
   description: Return the DIY scene names published for this light by the configured account.
@@ -326,174 +188,154 @@ play_cloud_music:
       required: true
       selector:
         boolean:
-
-apply_ring_design:
-  name: Apply an H60A6 ring design
-  description: Apply changed RGB segments after checking the complete original ring, then verify the result over Bluetooth.
+play_effect:
+  name: Play a custom effect
+  description: Start a preset, a saved effect, an inline definition or one of the light's Govee scenes on an H60A6, optionally turned to one colour and speed (Home Control's live scenes use this). Govee scenes built into the firmware take no colour or speed.
   fields:
     entity_id:
-      name: H60A6 main light
+      name: Light
       required: true
       selector:
         entity:
+          integration: govee_ultimate
           domain: light
-    baseline:
-      name: Current 12 RGB colors in segment order
-      required: true
+    effect:
+      name: Effect
+      description: A preset id (ultimate_neon) or a saved effect name.
       selector:
-        object:
-    colors:
-      name: Desired 12 RGB colors in segment order
-      required: true
-      selector:
-        object:
-    confirm:
-      name: Confirm light change
-      required: true
-      selector:
-        boolean:
-
-save_ring_design:
-  name: Save an H60A6 ring design
-  description: Replace the saved ring design in Home Assistant without writing to the light.
-  fields:
-    entity_id:
-      name: H60A6 main light
-      required: true
-      selector:
-        entity:
-          domain: light
-    colors:
-      name: Desired 12 RGB colors in segment order
-      required: true
-      selector:
-        object:
-    confirm:
-      name: Confirm replacement of the saved design
-      required: true
-      selector:
-        boolean:
-
-load_ring_design:
-  name: Load the saved H60A6 ring design
-  description: Read the saved ring design without writing to the light.
-  fields:
-    entity_id:
-      name: H60A6 main light
-      required: true
-      selector:
-        entity:
-          domain: light
-
-get_fixture_state:
-  name: Read the H60A6 fixture state over Bluetooth
-  description: Read power, white or RGB values, scene code and reported zones without changing the light.
-  fields:
-    entity_id:
-      name: H60A6 main light
-      required: true
-      selector:
-        entity:
-          domain: light
-
-get_segment_state:
-  name: Read H60A6 segment colors
-  description: Return a fresh static RGB ring and center snapshot over Bluetooth.
-  fields:
-    entity_id:
-      name: H60A6 main light
-      required: true
-      selector:
-        entity:
-          domain: light
-
-set_segment_brightness:
-  name: Set H60A6 ring segment brightness
-  description: Change the selected ring segments in static RGB mode and verify the full ring over Bluetooth.
-  fields:
-    entity_id:
-      name: H60A6 main light
-      required: true
-      selector:
-        entity:
-          domain: light
-    segments:
-      name: Ring segment numbers from 1 to 12
-      required: true
-      selector:
-        object:
-    brightness_pct:
-      name: Brightness
-      required: true
-      selector:
-        number:
-          min: 1
-          max: 100
-          unit_of_measurement: "%"
-    confirm:
-      name: Confirm ring brightness change
-      required: true
-      selector:
-        boolean:
-
-set_segments:
-  name: Set H60A6 ring segments
-  description: Set one RGB color on selected ring indices in static RGB mode and verify it over Bluetooth.
-  fields:
-    entity_id:
-      name: H60A6 main light
-      required: true
-      selector:
-        entity:
-          filter:
-            - domain: light
-    segments:
-      name: Ring indices from 1 to 12
-      required: true
-      example: [1, 4, 8]
+        text:
+    definition:
+      name: Effect definition
+      description: "type: smooth (recommended, rendered smoothly by the light) has flow, twinkle, line, rotate, breathe or fade layers over a background colour that also lights the ring. type: drawing has layers of coloured cells (0-132, ranges like 12-59, or centre, ring1-ring4, wedge0-wedge11, outer, panel, all) and moves cell by cell. Copy a preset from list_effects to start."
       selector:
         object:
     rgb_color:
-      name: RGB color
-      required: true
+      name: Colour
+      description: Turn the effect's colours so its main colour is this one.
       selector:
         color_rgb:
-    confirm:
-      name: Confirm light change
-      required: true
+    xy:
+      name: Colour (xy)
       selector:
-        boolean:
-
-list_local_scenes:
-  name: List H60A6 local scenes
-  description: Return the selected light's scene names and categories.
+        object:
+    hs_color:
+      name: Colour (hue, saturation)
+      selector:
+        object:
+    kelvin:
+      name: White (Kelvin)
+      selector:
+        color_temp:
+          unit: kelvin
+          min: 1000
+          max: 20000
+    speed:
+      name: Speed
+      description: 0 slowest, 1 fastest.
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.01
+    brightness:
+      name: Brightness
+      selector:
+        number:
+          min: 1
+          max: 255
+set_effect:
+  name: Set an effect on lights
+  description: Start one effect or Govee scene on several H60A6 lights in one colour, or in up to five colours for its own, and a speed (Home Control's effects page uses this).
   fields:
-    entity_id:
-      name: H60A6 main light
+    lights:
+      name: Lights
       required: true
       selector:
         entity:
+          integration: govee_ultimate
           domain: light
-
-play_local_scene:
-  name: Play an H60A6 Bluetooth scene
-  description: Play an exact named H60A6 Local catalogue scene and verify its code on the powered-on fixture.
-  fields:
-    entity_id:
-      name: H60A6 main light
+          multiple: true
+    effect:
+      name: Effect
       required: true
-      selector:
-        entity:
-          filter:
-            - domain: light
-    scene:
-      name: Exact local catalogue scene name
-      required: true
-      example: "Scene: Ocean"
       selector:
         text:
-    confirm:
-      name: Confirm light change
+    hs_color:
+      name: Colour (hue, saturation)
+      selector:
+        object:
+    kelvin:
+      name: White (Kelvin)
+      selector:
+        color_temp:
+          unit: kelvin
+          min: 1000
+          max: 20000
+    rgb_colors:
+      name: Colours
+      description: Up to five [r, g, b] colours that take the place of the effect's own, the first for its first colour and so on.
+      selector:
+        object:
+    speed:
+      name: Speed
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.01
+save_effect:
+  name: Save a custom effect
+  description: Save an effect definition under a name; it then appears in the light's effect list.
+  fields:
+    name:
+      name: Name
       required: true
       selector:
-        boolean:
+        text:
+    definition:
+      name: Effect definition
+      required: true
+      selector:
+        object:
+delete_effect:
+  name: Delete a custom effect
+  fields:
+    name:
+      name: Name
+      required: true
+      selector:
+        text:
+list_effects:
+  name: List custom effects
+  description: Return every saved custom effect definition.
+list_lights:
+  name: List Govee lights
+  description: Return every Govee Ultimate light with its model and connection.
+read_ring:
+  name: Read ring colours
+  description: Return the colour and brightness of every segment of an H60A6 as the light last reported them.
+  fields:
+    entity_id:
+      name: Light
+      required: true
+      selector:
+        entity:
+          integration: govee_ultimate
+          domain: light
+paint_ring:
+  name: Paint ring segments
+  description: Set the colour of groups of segments of an H60A6 (0-11 the ring wedges, 12 the centre panel).
+  fields:
+    entity_id:
+      name: Light
+      required: true
+      selector:
+        entity:
+          integration: govee_ultimate
+          domain: light
+    colours:
+      name: Colours
+      description: 'A list of {"segments": [0, 1], "rgb": [255, 0, 0]}.'
+      required: true
+      selector:
+        object:

@@ -25,6 +25,8 @@ başlangıç kararları.
   `govee_light_local` ve `govee_h60a6_local` domain’lerini kapsar.
   Cihaz eşleşmeleri doğrulanır. Mevcut entity ID’lerini devralmak ve
   markasız adlandırma düzenini korumak göç kabulünün parçasıdır.
+  0.3.1 ile göç action’ları kaldırıldı. Entity ID’leri
+  [kılavuzdaki](manual/migration.md) adımlarla elle taşınır.
 - **D-07 · Bluetooth.** Home Assistant Bluetooth katmanı kullanılır.
   Donanım doğrulaması mevcut USB adaptörünün menzilindeki ışıklarda
   yapılır. Şu anda proxy kurulumu planlanmıyor. Proxy doğrulaması bekler.
@@ -40,6 +42,35 @@ başlangıç kararları.
   kaydı gerekir. Erişilemeyen donanımın doğrulaması beklerken sonraki
   fazların bağımsız yazılım çalışması ilerleyebilir.
 
+- **D-11 · Şerit gökkuşağı.** H612F'in "Rainbow" efekti, ışığın kendi
+  sahnesi yerine LAN `razer` akışıyla oynar: 10 karışmayan renk bloğu,
+  saniyede 25 resim, renk tekerleği şeridin başından sonuna 5 saniyede
+  bir tur akar. Proje sahibi 2026-12-17'de şeritte izleyerek bunu seçti
+  ve daha fazla ayar denemesini bıraktı. Işığın kendi Rainbow sahnesi
+  bu modelin listesinden çıkar. Akış başka bir komut gelince, ışık
+  kapandığını bildirince veya entegrasyon kapanınca biter ve ışığı
+  önceki görünümüne bırakır. Başka modeller izlenmeden akış almaz.
+
+- **D-12 · H60A6 bağlantısı.** Govee Ultimate, H60A6'ya Home Assistant
+  Bluetooth katmanı ve `govee-ble-local` ile kendisi bağlanır ve bağlantıyı
+  açık tutar. H60A6 Local entegrasyonuna gerek kalmaz. Işık aynı anda tek
+  bağlantı kabul ettiği için iki entegrasyon birlikte kullanılmaz.
+
+- **D-13 · Efektlerin yeri.** Efektler ve Govee sahneleri Home Control'de her
+  ışığın kendi penceresinde gösterilir. Ayarlarda ayrı bir efekt sayfası
+  yoktur. Her efekt bir kez listelenir, renkleri efektin üzerinde seçilir.
+
+- **D-14 · Şerit sahneleri.** H612F yalnızca 2026-12-18'de şeritte izlenip
+  sorunsuz bulunan 11 Govee sahnesini sunar. Kare atlayan diğer 67 sahne
+  kullanılmaz.
+
+- **D-15 · Fade.** Proje sahibi 2026-12-19'da şerit için tüm şeridi tek renkte
+  gösterip sonraki renge yumuşak geçen Fade efektini seçti. Efekt, D-11'deki
+  LAN akışıyla oynar.
+
+- **D-16 · Halka boyama.** Seçilen renk ışığa hemen uygulanır, ayrı bir Uygula
+  düğmesi yoktur. Boyamadan sonra seçim temizlenir ve geri alma sunulur.
+
 ## Faz girdileri
 
 - Faz 1: Govee’nin çevrimiçi LAN kılavuzu temel protokol için birincil
@@ -47,4 +78,4 @@ başlangıç kararları.
   yakalamasıyla destekle ve `docs/protocol.md` dosyasına kaydet.
 - Faz 2: Hangi cihazların Bluetooth menzilinde olduğu donanım çalışmasında
   belirlenir.
-- Faz 5: Proje sahibi ön koşul testleri açıkken eklenti çalışmasını başlatmayı onayladı. Eklenti bağlantısı ve işlevsel cihaz/sahne listesi Home Control v1 ile ilerler. Govee Home ekranlarına göre görsel kabul ve ayrıntılı düzenleyiciler referans görüntüleri bekler.
+- Faz 5: Proje sahibi ön koşul testleri açıkken eklenti çalışmasını başlatmayı onayladı. Eklenti, Home Control eklenti API’si v1 ile çalışır. Güncel ekran kararları D-13 ve D-16’dadır.

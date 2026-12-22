@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Encode and decode the documented Govee LAN API."""
+"""Encode and decode the documented Govee LAN API, its Bluetooth pass-through (``ptReal``)
+and its live colour stream (``razer``)."""
 
+import base64
 import json
 import re
 from dataclasses import dataclass
@@ -107,6 +109,60 @@ def encode_intent(intent: Intent, *, needs_power: bool = True) -> tuple[bytes, .
             )
         )
     return tuple(packets)
+
+
+BLE_FRAME_BYTES = 20
+
+
+def encode_frames(frames: tuple[bytes, ...]) -> bytes:
+    """Wrap Bluetooth-format command frames for the LAN pass-through (``ptReal``).
+
+    The light runs them as if written over Bluetooth, in order. Each is one
+    20-byte frame; the whole datagram must fit what the light reads.
+    """
+    if not frames or any(len(frame) != BLE_FRAME_BYTES for frame in frames):
+        raise ValueError("Pass-through frames must be 20 bytes each")
+    packet = _message(
+        "ptReal", {"command": [base64.b64encode(frame).decode() for frame in frames]}
+    )
+    if len(packet) > MAX_DATAGRAM_BYTES:
+        raise ValueError("Too many pass-through frames for one datagram")
+    return packet
+
+
+RAZER_MAX_COLOURS = 10  # the H612F shows white or nothing for 15 or 20
+
+
+def _razer(command: int, payload: bytes) -> bytes:
+    body = bytes((0xBB, len(payload) >> 8, len(payload) & 0xFF, command)) + payload
+    checksum = 0
+    for byte in body:
+        checksum ^= byte
+    frame = body + bytes((checksum,))
+    return _message("razer", {"pt": base64.b64encode(frame).decode()})
+
+
+# The light shows streamed colours only between these two, then returns to
+# what it showed before.
+RAZER_ON = _razer(0xB1, b"\x01")
+RAZER_OFF = _razer(0xB1, b"\x00")
+
+
+def encode_razer_colours(colours: tuple[RGB, ...], *, blend: bool = False) -> bytes:
+    """One streamed picture: the colours laid out evenly from the strip's start to its end.
+
+    With ``blend`` the light shades between neighbouring colours; without it
+    each colour is a block.
+    """
+    if not 1 <= len(colours) <= RAZER_MAX_COLOURS or not all(
+        len(colour) == 3 and all(_integer(value, 0, 255) for value in colour)
+        for colour in colours
+    ):
+        raise ValueError(f"A streamed picture is 1 to {RAZER_MAX_COLOURS} RGB colours")
+    payload = bytes((int(blend), len(colours))) + bytes(
+        value for colour in colours for value in colour
+    )
+    return _razer(0xB0, payload)
 
 
 def _integer(value: object, minimum: int, maximum: int) -> bool:

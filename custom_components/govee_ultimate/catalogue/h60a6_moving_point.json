@@ -1,7 +1,0 @@
-{
-  "version": 1,
-  "pattern": "moving_point",
-  "palette": [[64, 0, 0], [0, 32, 64]],
-  "frames_per_second": 5,
-  "clockwise": true
-}
