@@ -1,524 +1,626 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Govee Ultimate's pages in Home Control (static/menu.js), run against a fake of Home Control's plugin API 1 and of the few DOM
+// calls the pages make. Every light command is recorded, so each test also checks what was not sent.
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const script = readFileSync(
-  path.join(__dirname, "../../custom_components/govee_ultimate/static/menu.js"), "utf8"
-);
-const mainId = "light.ceiling";
-const states = {
-  [mainId]: { friendly_name: "Ceiling", brightness: 125, effect_list: ["Scene: Ocean", "Ocean Wave"] },
-  "light.ring": { friendly_name: "Ring", effect_list: [] },
-  "light.other": { friendly_name: "Other", effect_list: [] },
-};
-const registry = {
-  [mainId]: { platform: "govee_h60a6_local", unique_id: "fixture_main" },
-  "light.ring": { platform: "govee_h60a6_local", unique_id: "fixture_ring" },
-  "light.other": { platform: "other", unique_id: "other" },
-};
+const script = readFileSync(path.join(__dirname, "../../custom_components/govee_ultimate/static/menu.js"), "utf8");
+const DOMAIN = "govee_ultimate";
+const CEILING = "light.room_ceiling";
+const RING = "light.room_ceiling_ambient_ring";
+const STRIP = "light.room_strip";
+const FOREIGN = "light.room_lamp";
 
-function element() {
+class El {
+  constructor(tag, className = "") {
+    this.tag = tag;
+    this.className = className;
+    this.children = [];
+    this.parent = null;
+    this.attrs = {};
+    this.listeners = {};
+    this.style = {};
+    this.textContent = "";
+    this.root = false;
+    const classes = new Set(className.split(" ").filter(Boolean));
+    this.classes = classes;
+    this.classList = {
+      add: (c) => classes.add(c),
+      contains: (c) => classes.has(c),
+      toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)),
+    };
+  }
+  get isConnected() {
+    let el = this;
+    while (el.parent) el = el.parent;
+    return el.root;
+  }
+  appendChild(child) {
+    child.parent = this;
+    this.children.push(child);
+    return child;
+  }
+  remove() {
+    if (!this.parent) return;
+    this.parent.children.splice(this.parent.children.indexOf(this), 1);
+    this.parent = null;
+  }
+  setAttribute(key, value) {
+    this.attrs[key] = String(value);
+  }
+  getAttribute(key) {
+    return key in this.attrs ? this.attrs[key] : null;
+  }
+  addEventListener(type, fn) {
+    (this.listeners[type] ||= []).push(fn);
+  }
+  fire(type, event = {}) {
+    (this.listeners[type] || []).forEach((fn) => fn(event));
+  }
+  all() {
+    return this.children.flatMap((c) => [c, ...c.all()]);
+  }
+  querySelectorAll(selector) {
+    assert.match(selector, /^\.[\w-]+$/, "the fake answers class selectors only");
+    return this.all().filter((el) => el.classes.has(selector.slice(1)));
+  }
+}
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+/* Home Assistant as the pages see it: a Bluetooth H60A6 (its whole light, and its ring as a light of its own), a LAN strip and a light
+   another integration owns. */
+function homeAssistant({ services = {} } = {}) {
   return {
-    children: [], isConnected: true, dataset: {},
-    style: { setProperty(key, value) { this[key] = value; }, removeProperty(key) { delete this[key]; } },
-    classList: { add() {} },
-    appendChild(item) { this.children.push(item); },
-    append(...items) { this.children.push(...items); },
-    replaceChildren(...items) { this.children = items; },
-    setAttribute(key, value) { this[key] = value; },
-    removeAttribute(key) { delete this[key]; },
-    addEventListener(type, listener) { this[type] = listener; },
-    reportValidity() { return Number.isInteger(Number(this.value)) &&
-      String(this.value) !== "" && Number(this.value) >= this.min && Number(this.value) <= this.max; },
+    states: {
+      [CEILING]: { friendly_name: "Ceiling", effect_list: ["Rainbow"], entity_id: ["light.room_ceiling_main_center", RING] },
+      [RING]: { friendly_name: "Ring", zone_colors: [] },
+      [STRIP]: { friendly_name: "Shelf strip", effect_list: ["Rainbow"] },
+      [FOREIGN]: { friendly_name: "Lamp", effect_list: ["Rainbow"] },
+    },
+    entities: {
+      [CEILING]: { platform: DOMAIN, device_id: "ceiling" },
+      [RING]: { platform: DOMAIN, device_id: "ceiling" },
+      [STRIP]: { platform: DOMAIN, device_id: "strip" },
+      [FOREIGN]: { platform: "hue", device_id: "lamp" },
+    },
+    devices: { ceiling: { model: "H60A6" }, strip: { model: "H612F" }, lamp: { model: "H60A6" } },
+    services: {
+      [DOMAIN]: Object.fromEntries(
+        ["list_lights", "list_effects", "delete_effect", "paint_ring", "read_ring", "play_effect", "list_diy_scenes", "play_diy_scene", "cloud_capabilities", "play_cloud_snapshot"]
+          .filter((s) => services[s] !== false)
+          .map((s) => [s, {}])
+      ),
+    },
   };
 }
 
-function load({ version = 1, isAdmin = true, isOn = true, catalogue, diy, segments, segmentState, music, cloudControls, factory = false, ringDesign = false, stopEffect = false, segmentBrightness = false } = {}) {
+const LIGHTS = [
+  { entity_id: STRIP, sku: "H612F", transport: "lan", kind: "lan" },
+  { entity_id: CEILING, sku: "H60A6", transport: "ble", kind: "ble", ring: true, address: "AA:BB:CC:DD:EE:FF" },
+];
+
+/* Loads menu.js into a fresh page. answers: what each answering service returns (a function of its data, or a value); a thrown Error is a
+   failed call. failSend: services whose plain calls fail. */
+function load({ version = 1, isAdmin = true, services, answers = {}, failSend = [], storage = new Map(), colourPicker = true, holdSend = false, onSend = null } = {}) {
+  const hass = homeAssistant({ services });
   const pages = {};
-  const calls = [];
+  const styles = [];
+  const settings = [];
+  const sent = [];
+  const asked = [];
+  const toasts = [];
   const opened = [];
-  const secondId = "light.second";
-  const fixtureStates = {
-    ...states, [secondId]: { friendly_name: "Second", brightness: 180, effect_list: ["Scene: Ocean"] },
-  };
-  const services = { play_effect: {} };
-  let preset = null;
-  if (factory) services.play_factory_scene = {};
-  if (stopEffect) services.stop_effect = {};
-  const requests = [];
-  const preferences = new Map();
-  const messages = [];
-  if (catalogue) {
-    services.list_local_scenes = {};
-    fixtureStates[mainId] = {
-      ...states[mainId], effect_list: ["Scene: Ocean", "Scene: Halloween", "Scene: Fallback"],
-    };
-  }
-  if (diy) {
-    services.list_diy_scenes = {};
-    services.play_diy_scene = {};
-  }
-  const fixtureRegistry = { ...registry, [secondId]: { platform: "govee_ultimate" } };
-  if (segments) services.set_segments = {};
-  if (segmentBrightness) services.set_segment_brightness = {};
-  if (segmentState) {
-    services.get_segment_state = {};
-    services.set_segment_color = {};
-  }
-  if (ringDesign) {
-    services.apply_ring_design = {};
-    services.save_ring_design = {};
-    services.load_ring_design = {};
-  }
-  if (music) {
-    services.cloud_capabilities = {};
-    services.play_cloud_music = {};
-    fixtureRegistry[secondId] = { platform: "govee_lights", unique_id: "test-lan-light" };
-  }
-  if (cloudControls) {
-    services.cloud_capabilities = {};
-    services.set_cloud_segments = {};
-    services.set_cloud_toggle = {};
-  }
-  const on = new Map([[mainId, isOn]]);
+  const confirms = [];
+  const timers = [];
+  const shapes = [];
+  const pickers = [];
+  const held = [];
   const HC = {
-    version, isAdmin,
-    hass: () => ({ states: fixtureStates, entities: fixtureRegistry, services: { govee_ultimate: services } }),
-    attrs: (id) => fixtureStates[id],
-    registry() { throw new Error("Home Control 0.49.1 binds this to an unrelated function"); },
-    state: (id) => (on.get(id) ?? true) ? "on" : "off",
-    isOn: (id) => on.get(id) ?? true,
+    version,
+    isAdmin,
+    hass: () => hass,
+    attrs: (id) => hass.states[id],
+    isOn: () => true,
     t: (key) => key,
     addStrings() {},
     addStyles() {},
-    toast: (message) => messages.push(message),
-    registerSettings() {},
-    registerPage(key, title, icon, build) { pages[key] = build; },
+    registerIcons() {},
+    icon: (name) => `<svg data-icon="${name}"></svg>`,
+    el: (tag, className) => new El(tag, className),
     row(icon, name, options) {
-      return {
-        name, options,
-        setAttribute(key, value) { this[key] = value; },
-        addEventListener(type, listener) { this[type] = listener; },
-      };
+      const row = new El("hc-row");
+      Object.assign(row, { icon, name, options });
+      return row;
     },
-    open: (key) => opened.push(key),
     ui: {
-      deviceGet: (key, fallback) => preferences.get(key) ?? fallback,
-      deviceSet: (key, value) => preferences.set(key, value),
-      sliderRow(options) {
-        const row = HC.row(options.icon, options.name, options);
-        row.refresh = () => { options.inert(); options.get(); };
-        row.getAttribute = (key) => row[key];
-        return row;
-      },
+      sep: (text, icon) => Object.assign(new El("hc-sep"), { text, icon }),
+      ...(colourPicker && {
+        colorButton(label, get, set) {
+          pickers.push({ label, get, set });
+          return Object.assign(new El("hc-row"), { name: label, colour: { get, set } });
+        },
+      }),
     },
-    confirm: (_, doCall) => doCall(),
-    async serviceResponse(domain, action, data) {
-      requests.push([domain, action, data.entity_id]);
-      if (action === "get_segment_state") return segmentState;
-      if (action === "load_ring_design") return { colors: preset };
-      if (action === "save_ring_design") {
-        preset = JSON.parse(JSON.stringify(data.colors));
-        return { saved: true };
-      }
-      if (action === "apply_ring_design") {
-        calls.push([domain, action, JSON.parse(JSON.stringify(data))]);
-        return { updated_segments: 3 };
-      }
-      if (action === "stop_effect") {
-        calls.push([domain, action, JSON.parse(JSON.stringify(data))]);
-        return { stopped: true, ring_restored: true };
-      }
-      if (action === "set_segment_brightness") {
-        calls.push([domain, action, JSON.parse(JSON.stringify(data))]);
-        return { updated_segments: 1 };
-      }
-      if (action === "cloud_capabilities") return cloudControls ?? music;
-      return { scenes: action === "list_local_scenes" ? catalogue : diy };
+    registerPage(key, title, icon, build) {
+      pages[key] = { title, build };
     },
-    call: (domain, action, data) => calls.push([domain, action, JSON.parse(JSON.stringify(data))]),
-    async callRaw(domain, action, data) { HC.call(domain, action, data); },
+    registerSettings: (entry) => settings.push(entry),
+    registerLightStyle: (style) => styles.push(style),
+    open: (key, push) => opened.push([key, push]),
+    toast: (message) => toasts.push(message),
+    confirm(text, yes, label) {
+      confirms.push([text, label]);
+      yes();
+    },
+    callRaw(domain, service, data) {
+      sent.push([domain, service, JSON.parse(JSON.stringify(data))]);
+      if (holdSend) return new Promise((resolve, reject) => held.push({ resolve, reject }));
+      if (failSend.includes(service)) return Promise.reject(new Error("refused"));
+      if (onSend) onSend(service, data);
+      return Promise.resolve({});
+    },
+    serviceResponse(domain, service, data) {
+      asked.push([domain, service, JSON.parse(JSON.stringify(data))]);
+      const answer = answers[service];
+      try {
+        return Promise.resolve(typeof answer === "function" ? answer(data) : answer);
+      } catch (err) {
+        return Promise.reject(err);
+      }
+    },
+  };
+  const localStorage = {
+    getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: (k) => storage.delete(k),
+  };
+  const document = {
+    createElementNS(ns, tag) {
+      const el = new El(tag);
+      shapes.push(el);
+      return el;
+    },
+    /* The tests point at a cell by its number. */
+    elementFromPoint: (x) => shapes.find((el) => el.isConnected && el.getAttribute("data-cell") === String(x)) || null,
   };
   vm.runInNewContext(script, {
-    window: { HomeControl: HC },
-    document: { createElement: element },
+    window: { HomeControl: HC, localStorage },
+    document,
+    setTimeout: (fn, ms) => timers.push({ fn, ms }),
   });
-  return { pages, calls, opened, on, requests, messages };
+  function open(key, id) {
+    const body = new El("body");
+    body.root = true;
+    pages[key].build(body, id);
+    return body;
+  }
+  function popup(id) {
+    const body = new El("body");
+    body.root = true;
+    styles[0].popup(body, id);
+    return body;
+  }
+  return { pages, styles, settings, sent, asked, toasts, opened, confirms, timers, storage, pickers, held, open, popup };
 }
 
-test("cloud controls preserve advertised segment IDs and disable writes after power off", async () => {
-  const { pages, calls, on } = load({ cloudControls: {
-    light_toggles: ["gradientToggle", "unrecognizedToggle"],
-    segment_controls: {
-      brightness: {
-        segments: [0, 4, 10], min_selected: 1, max_selected: 2, min_value: 0, max_value: 100,
-      },
-    },
-  } });
-  const [results] = render(pages["gv-cloud-controls"], mainId);
-  await Promise.resolve();
-  const [gradient, brightness] = results.children;
-  assert.equal(results.children.length, 2);
-  const [, choices, inputRow, apply] = brightness.children;
-  assert.deepEqual(choices.children.map(button => button.textContent), ["1", "5", "11"]);
-  choices.children[0].click();
-  choices.children[2].click();
-  inputRow.children[0].value = 50;
-  assert.equal(apply.disabled, false);
-  apply.click();
-  on.set(mainId, false);
-  apply.click();
-  gradient.children[1].click();
-  assert.deepEqual(calls, [
-    ["govee_ultimate", "set_cloud_segments", {
-      entity_id: mainId, control: "brightness", segments: [0, 10], value: 50, confirm: true,
-    }],
-    ["govee_ultimate", "set_cloud_toggle", {
-      entity_id: mainId, toggle: "gradientToggle", enabled: true, confirm: true,
-    }],
-  ]);
+const rows = (body) => body.all().filter((el) => el.tag === "hc-row");
+const row = (body, name) => rows(body).find((r) => r.name === name);
+const notes = (body) => body.all().filter((el) => el.classes.has("gvu-note")).map((el) => el.textContent);
+
+test("nothing is registered unless Home Control speaks plugin API 1", () => {
+  const page = load({ version: 2 });
+  assert.deepEqual(page.pages, {});
+  assert.deepEqual(page.styles, []);
+  assert.deepEqual(page.settings, []);
 });
 
-function render(page, id) {
-  const body = element();
-  page(body, id);
-  return body.children;
-}
-
-test("registers only for v1 administrators", () => {
-  assert.deepEqual(Object.keys(load({ version: 2 }).pages), []);
-  assert.deepEqual(Object.keys(load({ isAdmin: false }).pages), []);
+test("the Govee settings entry shows to administrators while Govee Ultimate offers list_lights", () => {
+  assert.equal(load().settings[0].visible(), true);
+  assert.equal(load({ isAdmin: false }).settings[0].visible(), false);
+  assert.equal(load({ services: { list_lights: false } }).settings[0].visible(), false);
+  assert.equal(load().settings[0].page, "gvu-home");
 });
 
-test("main page lists the H60A6 fixture once and supports keyboard navigation", () => {
-  const { pages, opened } = load();
-  const rows = render(pages["gv-home"]);
-  assert.deepEqual(rows.map(({ name }) => name), ["Ceiling", "Second"]);
-  assert.equal(rows[0].name, "Ceiling");
-  assert.equal(rows[0].role, "button");
-  let stopped = 0;
-  const activation = { target: rows[0], key: "Enter", preventDefault() {},
-    stopPropagation() { stopped += 1; } };
-  rows[0].keydown(activation);
-  rows[0].keydown({ ...activation, repeat: true });
-  assert.equal(stopped, 2);
-  assert.deepEqual(opened, ["gv-device:" + mainId]);
+test("the Govee page lists Govee Ultimate's lights by name and opens the chosen one", async () => {
+  const page = load({ answers: { list_lights: { lights: LIGHTS } } });
+  const body = page.open("gvu-home");
+  await flush();
+  assert.deepEqual(rows(body).map((r) => r.name), ["Ceiling", "Shelf strip"]);
+  assert.deepEqual(rows(body).map((r) => r.options.sub()), ["H60A6 · gvu_ble", "H612F · gvu_lan"]);
+  assert.deepEqual(rows(body).map((r) => r.icon), ["ceiling", "strip"]);
+  row(body, "Ceiling").options.tap();
+  assert.deepEqual(page.opened, [["gvu-light:" + CEILING, true]]);
+  assert.deepEqual(page.sent, []);
 });
 
-test("brightness commits and keyboard changes only address the selected light", () => {
-  const { pages, calls, opened } = load();
-  const [, slider, scenes] = render(pages["gv-device"], mainId);
-  assert.equal(slider.role, "slider");
-  assert.equal(slider.options.get(), 49);
-  assert.equal(slider.options.live, undefined);
-  slider.options.commit(64);
-  slider.keydown({ key: "ArrowRight", preventDefault() {} });
-  scenes.options.tap();
-  assert.deepEqual(opened, ["gv-scenes:" + mainId]);
-  assert.deepEqual(calls, [
-    ["light", "turn_on", { entity_id: mainId, brightness_pct: 64 }],
-    ["light", "turn_on", { entity_id: mainId, brightness_pct: 65 }],
-  ]);
+test("a failed list shows Home Assistant's reason, and an empty one says there are no lights", async () => {
+  const failed = load({ answers: { list_lights: () => { throw new Error("Govee Ultimate is not loaded"); } } });
+  const body = failed.open("gvu-home");
+  await flush();
+  assert.deepEqual(notes(body), ["Govee Ultimate is not loaded"]);
+  const empty = load({ answers: { list_lights: { lights: [] } } }).open("gvu-home");
+  await flush();
+  assert.deepEqual(notes(empty), ["gvu_none"]);
 });
 
-test("the brightness slider cannot wake a light that goes off after opening", () => {
-  const { pages, calls, on } = load();
-  const [, slider] = render(pages["gv-device"], mainId);
-  slider.options.commit(0);
-  slider.options.commit(101);
-  on.set(mainId, false);
-  slider.refresh();
-  assert.equal(slider["aria-disabled"], "true");
-  assert.equal(slider.tabIndex, -1);
-  slider.options.commit(50);
-  assert.equal(render(pages["gv-device"], mainId).length, 2);
-  assert.equal(render(pages["gv-device"], "light.other")[0].textContent, "gv_empty");
-  assert.deepEqual(calls, []);
+test("a light's page refuses a light Govee Ultimate does not own and asks nothing", () => {
+  const page = load();
+  assert.deepEqual(notes(page.open("gvu-light", FOREIGN)), ["gvu_failed"]);
+  assert.deepEqual(notes(page.open("gvu-light", undefined)), ["gvu_failed"]);
+  assert.deepEqual(page.asked, []);
 });
 
-test("native scene menus keep the software preview out of the scene path", () => {
-  const { pages, calls, opened } = load({ factory: true });
-  const [, grid] = render(pages["gv-scenes"], mainId);
-  const [item] = grid.children;
-  assert.equal(item.children[0].name, "gv_ocean");
-  item.children[0].options.tap();
-  item.children[1].click();
-  const key = mainId + "~Scene%3A%20Ocean";
-  assert.deepEqual(opened, ["gv-scene-detail:" + key]);
-  const detail = render(pages["gv-scene-detail"], key);
-  assert.deepEqual(detail.slice(1).map(({ name }) => name), ["gv_play_native", "gv_factory_scene"]);
-  detail[2].options.tap();
-  assert.deepEqual(calls, [
-    ["light", "turn_on", { entity_id: mainId, effect: "Scene: Ocean" }],
-    ["govee_ultimate", "play_factory_scene", { entity_id: mainId, scene: "Ocean", confirm: true }],
-  ]);
-  assert.equal(render(pages["gv-scene-detail"], mainId + "~%ZZ")[0].textContent, "gv_empty_scenes");
-  assert.equal(render(pages["gv-scene-detail"], mainId + "~Scene%3A%20Unknown")[0].textContent, "gv_empty_scenes");
-});
-
-test("off and foreign lights cannot receive the preview", () => {
-  const { pages, calls } = load({ isOn: false });
-  assert.equal(render(pages["gv-effects"], mainId)[0].textContent, "gv_unavailable");
-  assert.equal(render(pages["gv-scenes"], "light.other")[0].textContent, "gv_empty");
-  assert.deepEqual(calls, []);
-});
-
-test("category filters use advertised scene keys and leave unknown scenes reachable", async () => {
-  const { pages, calls, requests } = load({ catalogue: [
-    { effect: "Scene: Halloween", name: "Halloween", category: "Festival" },
-    { effect: "Scene: Ocean", name: "Ocean", category: "Natural" },
-    { effect: "Scene: Missing", name: "Missing", category: "Life" },
-  ] });
-  const [library] = render(pages["gv-scenes"], mainId);
-  await Promise.resolve();
-  const [filters, grid] = library.children;
-  assert.deepEqual(filters.children.map((button) => button.textContent), ["gv_natural", "gv_festival", "gv_other", "gv_favorites"]);
-  assert.equal(grid.children[0].children[0].name, "gv_ocean");
-  const [natural, festival, other] = filters.children;
-  assert.equal(natural["aria-pressed"], "true");
-  festival.click();
-  assert.equal(natural["aria-pressed"], "false");
-  assert.equal(festival["aria-pressed"], "true");
-  grid.children[0].children[0].options.tap();
-  other.click();
-  assert.equal(grid.children[0].children[0].name, "Fallback");
-  assert.deepEqual(requests, [["govee_ultimate", "list_local_scenes", mainId]]);
-  assert.deepEqual(calls, [["light", "turn_on", { entity_id: mainId, effect: "Scene: Halloween" }]]);
-});
-
-test("favorites persist by selected fixture and never call a light service", () => {
-  const { pages, calls } = load();
-  const path = "~Scene%3A%20Ocean";
-  const [heading] = render(pages["gv-scene-detail"], mainId + path);
-  const star = heading.children[1];
-  assert.equal(star["aria-pressed"], "false");
-  star.click();
-  assert.equal(star["aria-pressed"], "true");
-  assert.equal(render(pages["gv-scene-detail"], mainId + path)[0].children[1]["aria-pressed"], "true");
-
-  const [filters, grid] = render(pages["gv-scenes"], mainId);
-  filters.children.find((tab) => tab.textContent === "gv_favorites").click();
-  assert.deepEqual(grid.children.map((row) => row.children[0].name), ["gv_ocean"]);
-  const [otherFilters, otherGrid] = render(pages["gv-scenes"], "light.second");
-  otherFilters.children.find((tab) => tab.textContent === "gv_favorites").click();
-  assert.equal(otherGrid.children[0].textContent, "gv_no_favorites");
-
-  star.click();
-  assert.equal(star["aria-pressed"], "false");
-  filters.children.find((tab) => tab.textContent === "gv_favorites").click();
-  assert.equal(grid.children[0].textContent, "gv_no_favorites");
-  assert.deepEqual(calls, []);
-});
-
-test("an arriving scene catalogue keeps the chosen favorites filter", async () => {
-  const { pages } = load({
-    catalogue: [{ effect: "Scene: Ocean", name: "Ocean", category: "Natural" }],
-  });
-  const [library] = render(pages["gv-scenes"], mainId);
-  library.children[0].children.find((tab) => tab.textContent === "gv_favorites").click();
-  await Promise.resolve();
-  const [filters, grid] = library.children;
-  const selected = filters.children.filter((tab) => tab["aria-pressed"] === "true");
-  assert.deepEqual(selected.map((tab) => tab.textContent), ["gv_favorites"]);
-  assert.equal(grid.children[0].textContent, "gv_no_favorites");
-});
-
-test("saved DIY scene names are loaded and played explicitly on the selected device", async () => {
-  const { pages, calls, requests } = load({ diy: ["GTA VI", "GTA VI", null] });
-  const [results] = render(pages["gv-diy"], mainId);
-  await Promise.resolve();
-  assert.deepEqual(results.children.map(({ name }) => name), ["GTA VI"]);
-  results.children[0].options.tap();
-  assert.deepEqual(requests, [["govee_ultimate", "list_diy_scenes", mainId]]);
-  assert.deepEqual(calls, [["govee_ultimate", "play_diy_scene", {
-    entity_id: mainId, scene: "GTA VI", confirm: true,
-  }]]);
-});
-
-test("the ring editor applies one color to exactly the selected H60A6 segments", () => {
-  const { pages, calls, on } = load({ segments: true });
-  const [, ring, colorLabel, apply] = render(pages["gv-segments"], mainId);
-  assert.equal(ring.children.length, 12);
-  assert.equal(apply.disabled, true);
-  ring.children[10].click();
-  ring.children[0].click();
-  colorLabel.children[0].value = "#083014";
-  apply.click();
-  on.set(mainId, false);
-  apply.click();
-  assert.deepEqual(calls, [["govee_ultimate", "set_segments", {
-    entity_id: mainId, segments: [1, 11], rgb_color: [8, 48, 20], confirm: true,
-  }]]);
-});
-
-test("the segment page reads the ring and sends a center-only color command", async () => {
-  const snapshot = {
-    ring: Array.from({ length: 12 }, () => ({ brightness: 45, rgb: [8, 48, 20] })),
-    center: { on: true, rgb: [8, 16, 28] },
-  };
-  const { pages, calls, requests } = load({ segments: true, segmentState: snapshot });
-  const [, ring, color, apply] = render(pages["gv-segments"], mainId);
-  assert.equal(apply.disabled, true);
-  await new Promise(setImmediate);
-  assert.equal(ring.children[0]["data-color"], "#083014");
-  assert.match(ring.children[0]["aria-label"], /45%/);
-  const center = ring.children[12];
-  assert.equal(center["data-color"], "#08101c");
-  assert.equal(center.hidden, false);
-  ring.children[0].click();
-  center.click();
-  assert.equal(ring.children[0]["aria-pressed"], "false");
-  color.children[0].value = "#0040ff";
-  apply.click();
-  await new Promise(setImmediate);
-  assert.deepEqual(calls, [["govee_ultimate", "set_segment_color", {
-    entity_id: mainId, segment: "center", rgb_color: [0, 64, 255], confirm: true,
-  }]]);
-  assert.deepEqual(requests, [
-    ["govee_ultimate", "get_segment_state", mainId],
-    ["govee_ultimate", "get_segment_state", mainId],
-  ]);
-});
-
-test("segment brightness requires a reported ring, a selection, and confirmation", async () => {
-  const segmentState = { ring: Array.from({ length: 12 }, () => ({ brightness: 40, rgb: [1, 2, 3] })) };
-  const { pages, calls } = load({ segments: true, segmentState, segmentBrightness: true });
-  const children = render(pages["gv-segments"], mainId);
-  const action = children.find(control => control.textContent === "gv_apply_segment_brightness");
-  const input = children.find(control => control.textContent === "gv_segment_brightness").children[0];
-  assert.equal(action.disabled, true);
-  await new Promise(setImmediate);
-  assert.equal(action.disabled, true);
-  children.find(control => control.className === "gv-ring").children[4].click();
-  input.value = 65;
-  action.click();
-  await new Promise(setImmediate);
-  assert.deepEqual(calls, [["govee_ultimate", "set_segment_brightness", {
-    entity_id: mainId, segments: [5], brightness_pct: 65, confirm: true,
-  }]]);
-});
-
-test("ring edits and saved designs do not change the fixture until confirmed apply", async () => {
-  const ring = Array.from({ length: 12 }, () => ({ brightness: 75, rgb: [0, 0, 0] }));
-  const { pages, calls } = load({ segments: true, segmentState: { ring }, ringDesign: true });
-  const [, ringView, start, end, , toolbar] = render(pages["gv-ring-design"], mainId);
-  const controls = Object.fromEntries(toolbar.children.map((button) => [button.textContent, button]));
-  await new Promise(setImmediate);
-  controls.gv_ring_select_mode.click();
-  ringView.children[0].click();
-  ringView.children[2].click();
-  ringView.children[4].click();
-  start.children[0].value = "#f00000";
-  end.children[0].value = "#0020f0";
-  controls.gv_ring_gradient.click();
-  assert.equal(ringView.children[2]["data-color"], "#781078");
-  controls.gv_ring_mirror.click();
-  assert.equal(ringView.children[10]["data-color"], "#781078");
-  assert.equal(ringView.children[2]["data-color"], "#000000");
-  controls.gv_ring_save.click();
-  await new Promise(setImmediate);
-
-  const [, restored, , , , restoredTools] = render(pages["gv-ring-design"], mainId);
-  await new Promise(setImmediate);
-  restoredTools.children.find((button) => button.textContent === "gv_ring_load").click();
-  await new Promise(setImmediate);
-  assert.equal(restored.children[10]["data-color"], "#781078");
-  assert.deepEqual(calls, []);
-  restoredTools.children.find((button) => button.textContent === "gv_ring_apply").click();
-  await new Promise(setImmediate);
-  const [[domain, action, data]] = calls;
-  assert.equal(domain, "govee_ultimate");
-  assert.equal(action, "apply_ring_design");
-  assert.equal(data.entity_id, mainId);
-  assert.equal(data.confirm, true);
-  assert.deepEqual(data.baseline, Array(12).fill([0, 0, 0]));
-  assert.deepEqual(data.colors[10], [120, 16, 120]);
-});
-
-test("the ring designer is visible and can start an offline draft without reading or waking the light", () => {
-  const { pages, calls, opened, requests } = load({ isOn: false, segmentState: {}, ringDesign: true });
-  const rows = render(pages["gv-device"], mainId);
-  rows.find(row => row.name === "gv_ring_design").options.tap();
-  assert.deepEqual(opened, ["gv-ring-design:" + mainId]);
-  const designer = render(pages["gv-ring-design"], mainId);
-  const toolbar = designer.find(element =>
-    element.children.some(child => child.textContent === "gv_ring_new")
+test("a Bluetooth light's page shows its status and saved effects; deleting one asks first and deletes only it", async () => {
+  const page = load({ answers: { list_lights: { lights: LIGHTS }, list_effects: { effects: { Aurora: {}, Fire: {} } } } });
+  const body = page.open("gvu-light", CEILING);
+  await flush();
+  await flush();
+  assert.equal(page.pages["gvu-light"].title(CEILING), "Ceiling");
+  assert.deepEqual(
+    rows(body).map((r) => r.name),
+    ["gvu_cloud", "gvu_model", "gvu_connection", "gvu_address", "Aurora", "Fire"]
   );
-  const button = key => toolbar.children.find(element => element.textContent === key);
-  const ring = designer.find(element => element.className === "gv-ring-canvas");
-  assert.equal(button("gv_read_segments").disabled, false);
-  assert.equal(button("gv_ring_apply").disabled, true);
-  const slices = ring.children.filter(element => element.className === "gv-sector");
-  assert.equal(slices.length, 12);
-  assert.equal(new Set(slices.map(element => element.style.clipPath)).size, 12);
-  slices[2].click();
-  assert.equal(slices[0]["data-color"], "#000000");
-  assert.equal(slices[2]["data-color"], "#ffffff");
-  assert.equal(slices[2]["aria-pressed"], undefined);
-  assert.equal(button("gv_ring_save").disabled, false);
-  assert.equal(button("gv_ring_apply").disabled, true);
-  assert.deepEqual(requests, []);
-  assert.deepEqual(calls, []);
+  assert.equal(row(body, "gvu_address").options.sub(), "AA:BB:CC:DD:EE:FF");
+  row(body, "gvu_cloud").options.tap();
+  assert.deepEqual(page.opened, [["gvu-cloud:" + CEILING, true]]);
+
+  row(body, "Fire").options.action.fn();
+  await flush();
+  assert.deepEqual(page.confirms, [["gvu_delete_effect", "gvu_delete"]]);
+  assert.deepEqual(page.sent, [[DOMAIN, "delete_effect", { name: "Fire" }]]);
+  assert.equal(row(body, "Fire"), undefined);
+  assert.ok(row(body, "Aurora"));
+  assert.deepEqual(page.toasts, ["gvu_deleted"]);
 });
 
-test("effects limit previews to the qualified rate and selected light", () => {
-  const { pages, calls, messages } = load();
-  const [rate, duration, direction, first, second, play, save] = render(pages["gv-effects"], mainId);
-  rate.children[0].value = 12;
-  play.click();
-  assert.deepEqual(calls, []);
-  rate.children[0].value = 4;
-  duration.children[0].value = 6;
-  direction.children[0].value = 0;
-  first.children[0].value = "#102030";
-  second.children[0].value = "#405060";
-  save.click();
-  assert.deepEqual(messages, ["gv_preset_saved"]);
-  assert.deepEqual(calls, []);
-  const restored = render(pages["gv-effects"], mainId);
-  assert.deepEqual(restored.slice(0, 5).map((label) => label.children[0].value),
-    [4, 6, 0, "#102030", "#405060"]);
-  play.click();
-  assert.deepEqual(calls, [["govee_ultimate", "play_effect", {
-    entity_id: mainId, confirm: true, frames_per_second: 4, arm_delay_ms: 250, duration: 6,
-    clockwise: false, palette: [[16, 32, 48], [64, 80, 96]],
-  }]]);
+test("a LAN light's page has no Bluetooth address or saved effects, and no cloud link without the cloud's services", async () => {
+  const page = load({ services: { list_diy_scenes: false }, answers: { list_lights: { lights: LIGHTS } } });
+  const body = page.open("gvu-light", STRIP);
+  await flush();
+  assert.deepEqual(rows(body).map((r) => r.name), ["gvu_model", "gvu_connection"]);
+  assert.deepEqual(page.asked.map((a) => a[1]), ["list_lights"]);
 });
 
-test("the preview stop button addresses only the selected light and reports restoration", async () => {
-  const { pages, calls, messages } = load({ stopEffect: true });
-  const editor = render(pages["gv-effects"], mainId);
-  editor.find(control => control.textContent === "gv_stop_preview").click();
-  await new Promise(setImmediate);
-  assert.deepEqual(calls, [["govee_ultimate", "stop_effect", {
-    entity_id: mainId, confirm: true,
-  }]]);
-  assert.deepEqual(messages, ["gv_stop_restored"]);
+test("the ring painter is the style button of an H60A6's whole light only", () => {
+  const applies = (options) => load(options).styles[0].applies;
+  assert.equal(applies()(CEILING), true);
+  assert.equal(applies()(RING), false, "the ring lists no effects: it is a part of the light");
+  assert.equal(applies()(STRIP), false, "not an H60A6");
+  assert.equal(applies()(FOREIGN), false, "an H60A6 another integration owns");
+  assert.equal(applies({ services: { paint_ring: false } })(CEILING), false);
+  assert.equal(load().styles[0].blends(), false);
 });
 
-test("music respects the selected legacy light's advertised controls", async () => {
-  const { pages, calls, requests } = load({ music: {
-    music_modes: [{ id: 7, name: "Rhythm" }],
-    music_controls: { sensitivity: { min: 10, max: 40 }, auto_color: [0], rgb: true },
-  } });
-  const target = "light.second";
-  const [results] = render(pages["gv-music"], target);
-  await Promise.resolve();
-  const [mode, sensitivity, auto, color, play] = results.children;
-  assert.equal(mode.children[0].value, 7);
-  assert.equal(sensitivity.children[0].min, 10);
-  assert.equal(auto.children[0].children.length, 1);
-  sensitivity.children[0].value = 41;
-  play.click();
-  assert.deepEqual(calls, []);
-  sensitivity.children[0].value = 20;
-  color.children[0].value = "#0000ff";
-  play.click();
-  assert.deepEqual(requests, [["govee_ultimate", "cloud_capabilities", target]]);
-  assert.deepEqual(calls, [["govee_ultimate", "play_cloud_music", {
-    entity_id: target, mode: 7, sensitivity: 20, auto_color: false, rgb: 255, confirm: true,
-  }]]);
+/* The light as read_ring reports it: wedges red, the centre (segment 12) green. */
+const RED = [255, 0, 0],
+  GREEN = [0, 255, 0],
+  BLUE = [0, 0, 255];
+function ring(extra = {}) {
+  return {
+    on: true,
+    scene: null,
+    segments: [...Array.from({ length: 12 }, (_, i) => ({ index: i, rgb: RED, brightness: 100 })), { index: 12, rgb: GREEN, brightness: 100 }],
+    ...extra,
+  };
+}
+/* A light that keeps what it is sent, as read_ring then reports it: plain colours on its segments, a drawing as a scene. */
+function fakeLight(options = {}) {
+  let now = ring();
+  return {
+    ...options,
+    answers: { read_ring: () => JSON.parse(JSON.stringify(now)) },
+    onSend(service, data) {
+      if (service === "play_effect") now = { ...now, on: true, scene: "drawing" };
+      if (service !== "paint_ring") return;
+      const segments = now.segments.map((s) => ({ ...s }));
+      data.colours.forEach((c) => c.segments.forEach((i) => (segments[i].rgb = c.rgb)));
+      now = { ...now, on: true, scene: null, segments };
+    },
+  };
+}
+const cell = (body, n) => body.all().find((el) => el.getAttribute("data-cell") === String(n));
+const fill = (body, n) => cell(body, n).getAttribute("fill");
+const selectedCells = (body) =>
+  body.all().filter((el) => el.getAttribute("aria-checked") === "true").map((el) => Number(el.getAttribute("data-cell")));
+/* The colour wheel: Home Control opens it in the place of the painter (which is gone meanwhile), gives each colour when the finger leaves the
+   marker, and builds the painter again on the way back. */
+function wheel(page, body, ...colours) {
+  body.root = false;
+  const picker = row(body, "gvu_colour").colour;
+  colours.forEach((hex) => picker.set(hex));
+}
+const back = (page) => page.popup(CEILING);
+const svgOf = (body) => body.all().find((el) => el.tag === "svg");
+const outlined = (body) =>
+  body.all().filter((el) => el.tag !== "g" && el.getAttribute("visibility") === "visible").length;
+
+test("opening the painter reads the ring and draws its 12 wedges and all 121 centre cells", async () => {
+  const page = load({ answers: { read_ring: ring({ on: false }) } });
+  const body = page.popup(CEILING);
+  await flush();
+  assert.deepEqual(page.asked, [[DOMAIN, "read_ring", { entity_id: CEILING }]]);
+  const cells = body.all().filter((el) => el.getAttribute("data-cell") !== null);
+  assert.equal(cells.length, 133);
+  for (let n = 0; n < 12; n++) assert.equal(fill(body, n), "rgb(255,0,0)");
+  for (let n = 12; n < 133; n++) assert.equal(fill(body, n), "rgb(0,255,0)");
+  assert.ok(notes(body).includes("gvu_ring_off"));
+  assert.deepEqual(page.sent, []);
+});
+
+test("the painter refuses a light Govee Ultimate does not own", () => {
+  const page = load();
+  assert.deepEqual(notes(page.popup(FOREIGN)), ["gvu_failed"]);
+  assert.deepEqual(page.asked, []);
+});
+
+test("the Govee app scenes play on this light only, the snapshots asked for after the cloud's 2 s gap", async () => {
+  const page = load({ answers: { list_diy_scenes: { scenes: ["Party"] }, cloud_capabilities: { snapshots: ["Evening"] } } });
+  const body = page.open("gvu-cloud", CEILING);
+  await flush();
+  assert.deepEqual(page.asked.map((a) => a[1]), ["list_diy_scenes"]);
+  assert.equal(page.timers.length, 1);
+  assert.ok(page.timers[0].ms > 2000);
+  page.timers[0].fn();
+  await flush();
+  assert.deepEqual(page.asked.map((a) => a[2]), [{ entity_id: CEILING }, { entity_id: CEILING }]);
+  row(body, "Party").options.tap();
+  row(body, "Evening").options.tap();
+  assert.deepEqual(page.sent, [
+    [DOMAIN, "play_diy_scene", { entity_id: CEILING, scene: "Party", confirm: true }],
+    [DOMAIN, "play_cloud_snapshot", { entity_id: CEILING, scene: "Evening", confirm: true }],
+  ]);
+});
+
+test("a closed cloud page asks for nothing more", async () => {
+  const page = load({ answers: { list_diy_scenes: { scenes: [] } } });
+  const body = page.open("gvu-cloud", CEILING);
+  await flush();
+  body.root = false;
+  page.timers[0].fn();
+  await flush();
+  assert.deepEqual(page.asked.map((a) => a[1]), ["list_diy_scenes"]);
+});
+
+test("a drag on the canvas is not taken by the popup as a swipe to close it", async () => {
+  const body = load({ answers: { read_ring: ring() } }).popup(CEILING);
+  // Home Control's popup skips a drag that starts inside an element of the class "touch" (popups.js, sheetDrag).
+  assert.ok(svgOf(body).getAttribute("class").split(" ").includes("touch"));
+});
+
+test("a selected cell's outline is drawn above all the cells, and only the selected ones are outlined", async () => {
+  const body = load({ answers: { read_ring: ring() } }).popup(CEILING);
+  await flush();
+  const [cells, lines] = svgOf(body).children;
+  assert.equal(cells.children.length, 133);
+  assert.equal(lines.getAttribute("class"), "gvu-outline");
+  assert.equal(lines.getAttribute("aria-hidden"), "true");
+  assert.ok(lines.children.every((el) => el.getAttribute("data-cell") === null), "the outlines cannot be pressed");
+  svgOf(body).fire("pointerdown", { clientX: 40 });
+  svgOf(body).fire("pointerup", {});
+  const shown = lines.children.filter((el) => el.getAttribute("visibility") === "visible");
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0].getAttribute("d"), cell(body, 40).getAttribute("d"));
+});
+
+const CENTRE_BLUE = [{ segments: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], rgb: RED }, { segments: [12], rgb: BLUE }];
+
+test("there is no Apply: a colour picked on the wheel paints the selected cells on the light at once", async () => {
+  const page = load({ answers: { read_ring: ring() } });
+  const body = page.popup(CEILING);
+  await flush();
+  assert.equal(row(body, "gvu_apply"), undefined);
+  row(body, "gvu_select_centre").options.tap();
+  wheel(page, body, "#0000ff");
+  await flush();
+  assert.deepEqual(page.sent, [[DOMAIN, "paint_ring", { entity_id: CEILING, colours: CENTRE_BLUE }]]);
+});
+
+test("back from the wheel nothing is selected, the light's new colours are shown, and the next area takes the next colour", async () => {
+  const storage = new Map();
+  const page = load(fakeLight({ storage }));
+  let body = page.popup(CEILING);
+  await flush();
+  row(body, "gvu_select_centre").options.tap();
+  wheel(page, body, "#0000ff");
+  await flush();
+  body = back(page);
+  await flush();
+  assert.deepEqual(selectedCells(body), []);
+  assert.equal(outlined(body), 0);
+  assert.equal(fill(body, 60), "rgb(0,0,255)");
+
+  // a second area: three cells of the centre, by a drag
+  const svg = svgOf(body);
+  svg.fire("pointerdown", { clientX: 132, pointerId: 1 });
+  svg.fire("pointermove", { clientX: 131 });
+  svg.fire("pointermove", { clientX: 130 });
+  svg.fire("pointerup", {});
+  svg.fire("pointermove", { clientX: 5 });
+  // a press on a selected cell starts unselecting
+  svg.fire("pointerdown", { clientX: 131, pointerId: 1 });
+  svg.fire("pointerup", {});
+  assert.deepEqual(selectedCells(body), [130, 132]);
+  wheel(page, body, "#ffffff");
+  await flush();
+  const [, service, data] = page.sent.at(-1);
+  assert.equal(service, "play_effect");
+  assert.deepEqual(data, {
+    entity_id: CEILING,
+    definition: { type: "drawing", layers: [{ motion: "static", cells: { "0-11": RED, "12-129": BLUE, 130: [255, 255, 255], 131: BLUE, 132: [255, 255, 255] } }] },
+  });
+  assert.equal(JSON.parse(storage.get("gvu_picture:" + CEILING))[132].join(), "255,255,255");
+
+  // Reopened while the light plays the picture (read_ring reports a scene), the kept picture is shown, not the plain segments.
+  const again = load({ answers: { read_ring: ring({ scene: "drawing" }) }, storage }).popup(CEILING);
+  await flush();
+  assert.equal(fill(again, 130), "rgb(255,255,255)");
+  assert.equal(fill(again, 131), "rgb(0,0,255)");
+  assert.ok(!notes(again).includes("gvu_ring_effect"));
+});
+
+test("colours picked again on one visit send only the newest one waiting, and the picture of the visit is one undo", async () => {
+  const page = load({ answers: { read_ring: ring() }, holdSend: true });
+  let body = page.popup(CEILING);
+  await flush();
+  row(body, "gvu_select_all").options.tap();
+  wheel(page, body, "#0000ff", "#00ff00", "#ffffff");
+  assert.equal(page.sent.length, 1, "one upload at a time");
+  page.held.shift().resolve({});
+  await flush();
+  assert.equal(page.sent.length, 2, "then only the newest colour");
+  assert.deepEqual(page.sent[1][2].colours, [{ segments: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], rgb: [255, 255, 255] }]);
+  // back while it is on its way: the painter shows it, and does not read the light, which would show the one before
+  body = back(page);
+  await flush();
+  assert.equal(fill(body, 0), "rgb(255,255,255)");
+  assert.equal(page.asked.filter((a) => a[1] === "read_ring").length, 1);
+  page.held.shift().resolve({});
+  await flush();
+  const undo = row(body, "gvu_undo");
+  assert.equal(undo.style.display, "");
+  undo.options.tap();
+  page.held.shift().resolve({});
+  await flush();
+  assert.deepEqual(page.sent.at(-1)[2].colours, [{ segments: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], rgb: RED }, { segments: [12], rgb: GREEN }]);
+  assert.equal(fill(body, 0), "rgb(255,0,0)");
+  assert.equal(undo.style.display, "none", "the three colours were one visit: one undo");
+});
+
+test("a colour picked with nothing selected paints nothing", async () => {
+  const page = load({ answers: { read_ring: ring() } });
+  const body = page.popup(CEILING);
+  await flush();
+  wheel(page, body, "#0000ff");
+  assert.deepEqual(page.sent, []);
+  assert.deepEqual(page.toasts, ["gvu_nothing_selected"]);
+});
+
+test("a refused colour leaves the picture, and the selection stays for another try", async () => {
+  const storage = new Map();
+  const page = load({ answers: { read_ring: ring() }, failSend: ["paint_ring"], storage });
+  let body = page.popup(CEILING);
+  await flush();
+  row(body, "gvu_select_all").options.tap();
+  wheel(page, body, "#0000ff");
+  await flush();
+  assert.equal(page.sent[0][1], "paint_ring");
+  body = back(page);
+  await flush();
+  assert.equal(fill(body, 0), "rgb(255,0,0)");
+  assert.equal(row(body, "gvu_undo").style.display, "none");
+  assert.equal(storage.size, 0);
+});
+
+test("the colour comes from the dashboard's colour picker; its default colour paints nothing", async () => {
+  const page = load({ answers: { read_ring: ring() } });
+  const body = page.popup(CEILING);
+  await flush();
+  assert.equal(page.pickers.length, 1);
+  assert.equal(page.pickers[0].get(), "#ff0000");
+  row(body, "gvu_select_all").options.tap();
+  wheel(page, body, "#123456");
+  await flush();
+  page.sent.length = 0;
+  wheel(page, body, "");
+  assert.equal(page.pickers[0].get(), "#123456");
+  assert.deepEqual(page.sent, []);
+  assert.equal(body.all().filter((el) => el.tag === "input" || el.tag === "button").length, 0, "no colours of its own");
+  const old = load({ colourPicker: false, answers: { read_ring: ring() } }).popup(CEILING);
+  assert.ok(notes(old).includes("gvu_needs_hc"));
+});
+
+test("a selection survives the painter being built again when the wheel painted nothing", async () => {
+  const page = load({ answers: { read_ring: ring() } });
+  let body = page.popup(CEILING);
+  await flush();
+  row(body, "gvu_select_centre").options.tap();
+  body.root = false;
+  body = back(page);
+  await flush();
+  assert.equal(selectedCells(body).length, 121);
+  assert.equal(outlined(body), 121);
+  row(body, "gvu_select_none").options.tap();
+  assert.deepEqual(selectedCells(body), []);
+  assert.equal(outlined(body), 0);
+});
+
+test("undo goes back one visit to the wheel at a time, newest first, and hides when there is nothing to undo", async () => {
+  const storage = new Map();
+  const page = load(fakeLight({ storage }));
+  let body = page.popup(CEILING);
+  await flush();
+  assert.equal(row(body, "gvu_undo").style.display, "none");
+  row(body, "gvu_select_centre").options.tap();
+  wheel(page, body, "#0000ff");
+  await flush();
+  body = back(page);
+  await flush();
+  svgOf(body).fire("pointerdown", { clientX: 132 });
+  svgOf(body).fire("pointerup", {});
+  wheel(page, body, "#ffffff");
+  await flush();
+  body = back(page);
+  await flush();
+  const undo = row(body, "gvu_undo");
+  assert.equal(undo.style.display, "");
+  assert.ok(storage.has("gvu_picture:" + CEILING));
+  undo.options.tap();
+  await flush();
+  assert.deepEqual(page.sent.at(-1), [DOMAIN, "paint_ring", { entity_id: CEILING, colours: CENTRE_BLUE }]);
+  assert.equal(fill(body, 132), "rgb(0,0,255)");
+  assert.equal(storage.has("gvu_picture:" + CEILING), false, "the light no longer plays the drawing");
+  undo.options.tap();
+  await flush();
+  assert.deepEqual(page.sent.at(-1)[2].colours.at(-1), { segments: [12], rgb: GREEN });
+  assert.equal(fill(body, 60), "rgb(0,255,0)");
+  assert.equal(undo.style.display, "none");
+  assert.deepEqual(page.toasts, ["gvu_undone", "gvu_undone"]);
+  undo.options.tap();
+  assert.equal(page.sent.length, 4, "nothing left to undo sends nothing");
+});
+
+test("an undo the light refuses keeps it to undo again", async () => {
+  const failSend = [];
+  const page = load(fakeLight({ failSend }));
+  let body = page.popup(CEILING);
+  await flush();
+  row(body, "gvu_select_all").options.tap();
+  wheel(page, body, "#0000ff");
+  await flush();
+  body = back(page);
+  await flush();
+  const undo = row(body, "gvu_undo");
+  failSend.push("paint_ring");
+  undo.options.tap();
+  await flush();
+  assert.equal(page.sent.length, 2);
+  assert.equal(fill(body, 0), "rgb(0,0,255)");
+  assert.equal(undo.style.display, "");
+  failSend.length = 0;
+  undo.options.tap();
+  await flush();
+  assert.equal(fill(body, 0), "rgb(255,0,0)");
+  assert.equal(undo.style.display, "none");
+});
+
+test("colours the light took one by one on one visit to the wheel are still one undo", async () => {
+  const page = load(fakeLight());
+  let body = page.popup(CEILING);
+  await flush();
+  row(body, "gvu_select_all").options.tap();
+  wheel(page, body, "#0000ff");
+  await flush();
+  wheel(page, body, "#ffffff");
+  await flush();
+  body = back(page);
+  await flush();
+  const undo = row(body, "gvu_undo");
+  undo.options.tap();
+  await flush();
+  assert.equal(fill(body, 0), "rgb(255,0,0)", "back to before the visit, not to the blue picked on the way");
+  assert.equal(undo.style.display, "none");
 });

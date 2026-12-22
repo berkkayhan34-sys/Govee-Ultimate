@@ -44,6 +44,39 @@
       "last_command_result": {
         "name": "Last command result"
       }
+    },
+    "light": {
+      "zone_main": {
+        "name": "Centre panel"
+      },
+      "zone_background": {
+        "name": "Ring"
+      },
+      "segment": {
+        "name": "Ring segment {number}"
+      },
+      "main": {
+        "state_attributes": {
+          "effect": {
+            "state": {
+              "ultimate_neon": "Neon",
+              "ultimate_sunset": "Sunset",
+              "ultimate_full_spectrum": "Full spectrum",
+              "ultimate_ocean": "Ocean",
+              "ultimate_aurora": "Aurora",
+              "ultimate_fire": "Fire",
+              "ultimate_radar": "Radar",
+              "ultimate_breathing": "Breathing",
+              "ultimate_rings": "Rings",
+              "ultimate_starfield": "Starfield",
+              "ultimate_sun": "Sun",
+              "ultimate_flower": "Flower",
+              "ultimate_spinning_flower": "Spinning flower",
+              "ultimate_orbit": "Orbit"
+            }
+          }
+        }
+      }
     }
   }
 }

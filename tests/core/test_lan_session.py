@@ -2,6 +2,7 @@
 """Verify actual send order and confirmation behavior with scripted device replies."""
 
 import asyncio
+import base64
 import json
 import unittest
 from collections import deque
@@ -226,3 +227,101 @@ class TestLanSession(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             [message["cmd"] for _, message in lan.sent], ["colorwc", "colorwc"]
         )
+
+    async def test_frames_follow_a_confirmed_power_on(self):
+        frame = bytes([0x33, 5, 4, 1] + [0] * 16)
+        lan = FakeLan(ON)
+        light = self.session(lan, sku="H612F")
+        await light.play_frames((frame,))
+        self.assertEqual([m["cmd"] for _, m in lan.sent], ["turn", "ptReal"])
+        command = lan.sent[-1][1]["data"]["command"]
+        self.assertEqual([base64.b64decode(c) for c in command], [frame])
+        self.assertEqual(light.last_command_result, "sent")
+
+    async def test_frames_are_not_sent_to_a_light_that_did_not_turn_on(self):
+        lan = FakeLan(OFF, OFF)
+        light = self.session(lan, sku="H612F")
+        with self.assertRaises(CommandUnconfirmedError):
+            await light.play_frames((bytes(20),))
+        self.assertNotIn("ptReal", [m["cmd"] for _, m in lan.sent])
+
+    async def test_bad_frames_send_nothing(self):
+        lan = FakeLan()
+        light = self.session(lan, sku="H612F")
+        with self.assertRaises(ValueError):
+            await light.play_frames((bytes(7),))
+        self.assertEqual(lan.sent, [])
+
+    async def test_a_command_during_the_power_on_supersedes_the_frames(self):
+        lan = FakeLan(ON, OFF)
+        light = self.session(lan, sku="H612F")
+        await light.refresh()  # the light is on; the next reply is the off
+        play = asyncio.create_task(light.play_frames((bytes(20),)))
+        await asyncio.sleep(0)  # the power-on is sent and awaits its reply
+        await light.apply(Intent(on=False))
+        await play
+        self.assertEqual(
+            [(m["cmd"], m["data"]["value"]) for _, m in lan.sent],
+            [("turn", 1), ("turn", 0)],
+        )
+        self.assertEqual(light.state, OFF)
+
+    def razer(self, lan):
+        """The streamed packets, decoded; anything else as its command name."""
+        return [
+            base64.b64decode(m["data"]["pt"]).hex() if m["cmd"] == "razer" else m["cmd"]
+            for _, m in lan.sent
+        ]
+
+    async def streaming(self, lan, *replies_after_on):
+        light = self.session(lan, sku="H612F")
+        with patch("core.session.STREAM_FPS", 1000):
+            await light.stream(lambda seconds: ((255, 0, 0),) * 10)
+            await asyncio.sleep(0.02)  # some pictures go out
+        return light
+
+    async def test_a_stream_runs_until_the_next_command_and_ends_before_it(self):
+        lan = FakeLan(ON, OFF)
+        light = await self.streaming(lan)
+        await light.apply(Intent(on=False))
+        sent = self.razer(lan)
+        self.assertEqual(sent[:2], ["turn", "bb0001b1010a"])
+        pictures = sent[2:-2]
+        self.assertGreater(len(pictures), 3)
+        self.assertTrue(all(p.startswith("bb0020b0000a") for p in pictures))
+        # The light is handed back before the newer command, and nothing after.
+        self.assertEqual(sent[-2:], ["bb0001b1000b", "turn"])
+        self.assertEqual(light.state, OFF)
+
+    async def test_a_stream_ends_when_the_light_reports_itself_off(self):
+        lan = FakeLan(ON, OFF)
+        light = await self.streaming(lan)
+        await light.refresh()  # turned off elsewhere
+        await asyncio.sleep(0.01)
+        sent = self.razer(lan)
+        self.assertEqual(sent[-1], "bb0001b1000b")
+        await asyncio.sleep(0.01)
+        self.assertEqual(self.razer(lan), sent)
+
+    async def test_closing_hands_a_streaming_light_back(self):
+        lan = FakeLan(ON)
+        light = await self.streaming(lan)
+        await light.close()
+        sent = self.razer(lan)
+        self.assertEqual(sent[-1], "bb0001b1000b")
+        await asyncio.sleep(0.01)
+        self.assertEqual(self.razer(lan), sent)
+
+    async def test_a_stream_is_not_started_on_a_light_that_did_not_turn_on(self):
+        lan = FakeLan(OFF, OFF)
+        light = self.session(lan, sku="H612F")
+        with self.assertRaises(CommandUnconfirmedError):
+            await light.stream(lambda seconds: ((255, 0, 0),))
+        self.assertNotIn("razer", [m["cmd"] for _, m in lan.sent])
+
+    async def test_a_bad_painter_sends_nothing(self):
+        lan = FakeLan()
+        light = self.session(lan, sku="H612F")
+        with self.assertRaises(ValueError):
+            await light.stream(lambda seconds: ((255, 0, 0),) * 11)
+        self.assertEqual(lan.sent, [])

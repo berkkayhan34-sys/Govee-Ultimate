@@ -7,6 +7,7 @@ from ipaddress import IPv4Address
 from pathlib import Path
 
 from aiohttp import web
+from govee_ble_local.scenes import load_scenes
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.network import async_get_enabled_source_ips
 from homeassistant.const import Platform
@@ -15,10 +16,10 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
-from .capabilities import register_capabilities
+from . import effect_services
+from .ble import BLE_PRIMARY_SKUS
 from .const import DOMAIN
-from .migration import ACTIONS as MIGRATION_ACTIONS
-from .migration import register_migration
+from .lan_scenes import load_lan_scenes, offered
 from .runtime import GoveeConfigEntry, LanListener, Runtime, load_temperature_ranges
 
 _LOGGER = logging.getLogger(__name__)
@@ -45,8 +46,7 @@ class MenuView(HomeAssistantView):
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the capability query and serve the Home Control menu."""
-    register_capabilities(hass)
+    """Serve the Home Control menu."""
     if (http := getattr(hass, "http", None)) is not None:
         http.register_view(MenuView)
     return True
@@ -60,7 +60,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> boo
         if isinstance(address, IPv4Address)
     )
     ranges = await hass.async_add_executor_job(load_temperature_ranges)
-    runtime = Runtime(hass, entry, interfaces, ranges)
+    # Read govee-ble-local's bundled scene catalogue off the event loop once;
+    # the light entities then read scene names from memory.
+    for sku in BLE_PRIMARY_SKUS:
+        await hass.async_add_executor_job(load_scenes, sku)
+    lan_scenes = offered(await hass.async_add_executor_job(load_lan_scenes))
+    runtime = Runtime(hass, entry, interfaces, ranges, lan_scenes)
     if interfaces:
         try:
             await runtime.hub.open()
@@ -80,15 +85,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> boo
             "No enabled IPv4 interfaces; Govee Ultimate will start without LAN"
         )
 
+    await runtime.effects.load()
     entry.runtime_data = runtime
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except BaseException:
         await runtime.close()
         raise
-    runtime.actions.register()
     runtime.cloud.register()
-    register_migration(hass, entry, runtime.devices)
+    effect_services.register(hass, runtime)
+    runtime.ble.start()
     if runtime.lan_bound:
         runtime.start(entry, hass)
     return True
@@ -98,10 +104,14 @@ async def async_unload_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> bo
     """Unload the entity platforms and release the shared LAN listener."""
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
-    for action in MIGRATION_ACTIONS:
-        hass.services.async_remove(DOMAIN, action)
-
+    effect_services.unregister(hass)
     entry.runtime_data.cloud.close()
-    await entry.runtime_data.actions.close()
     await entry.runtime_data.close()
+    return True
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: GoveeConfigEntry, device_entry
+) -> bool:
+    """Allow removing a stale device; a light that is still present is re-added on discovery."""
     return True

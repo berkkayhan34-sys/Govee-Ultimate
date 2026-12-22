@@ -1,14 +1,23 @@
 {
   "domain": "govee_ultimate",
   "name": "Govee Ultimate",
-  "after_dependencies": ["bluetooth", "govee_h60a6_local", "govee_light_local", "govee_lights", "http"],
-  "codeowners": ["@berkkayhan34-sys"],
+  "after_dependencies": [
+    "http"
+  ],
+  "codeowners": [
+    "@berkkayhan34-sys"
+  ],
   "config_flow": true,
-  "dependencies": ["network"],
+  "dependencies": [
+    "bluetooth",
+    "network"
+  ],
   "documentation": "https://github.com/berkkayhan34-sys/Govee-Ultimate",
   "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/berkkayhan34-sys/Govee-Ultimate/issues",
-  "requirements": [],
-  "version": "0.2.2"
+  "requirements": [
+    "govee-ble-local==1.10.0"
+  ],
+  "version": "0.3.1"
 }

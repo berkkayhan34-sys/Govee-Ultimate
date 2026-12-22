@@ -1,89 +1,81 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Threat model
 
-## Phase 0
+## What is protected
 
-The Home Assistant configuration UI is the only setup entry point. The hub
-stores an empty config entry. It collects no credentials, exposes no network
-endpoint, controls no devices and requires no external runtime package.
+- The optional Govee Platform API key.
+- Control of the lights.
+- Household details: device IDs, network and Bluetooth addresses, and the names
+  of account scenes.
 
-The installation trust boundary is the GitHub source distributed into Home
-Assistant. Review workflow and dependency changes in pull requests. CI uses
-read-only repository access and pinned action revisions. Verify generated
-outputs before installation.
+UDP and Bluetooth messages, cloud replies and action data are untrusted. Their
+size, range and duration are bounded where they enter.
 
-## Later phases
+## Installation
 
-Treat UDP, Bluetooth, cloud replies and catalogue content as untrusted. Bound
-input size, time and concurrency at transport boundaries. Keep credentials in
-Home Assistant configuration and out of logs, errors, diagnostics, URLs,
-frontend responses and test data. Enforce Home Assistant authorization and
-explicit confirmation for privileged or destructive actions. Keep secrets,
-household identifiers and live telemetry out of the public GitHub repository.
+The trust boundary is the GitHub source installed into Home Assistant. CI has
+read-only access to the repository and pins its actions. The integration has one
+runtime package, `govee-ble-local`, pinned to an exact version. The scene
+catalogues are bundled, so playing a scene downloads nothing.
 
-## LAN boundary
+## LAN
 
-Discovery is limited to enabled Home Assistant IPv4 interfaces and uses
-one exclusive socket on UDP port 4002. Discovery replies must be timely,
-bounded, structured and report the same address as their UDP sender.
-Status must match a pending query for that source address. Those checks
-bound processing and catch malformed or unsolicited replies. The Govee
-LAN protocol is unauthenticated; a hostile host on the same network can
-still impersonate a fixture. Avoid exposing port 4002 to untrusted networks.
+Discovery uses only the IPv4 interfaces enabled in Home Assistant and one
+exclusive socket on UDP port 4002. A discovery reply must report the address it
+came from. A status reply must match a pending query to that address.
 
-## Bluetooth and cloud boundaries
+Govee's LAN protocol has no authentication. A hostile device on the same network
+can control the lights or pretend to be one. Do not expose ports 4001 to 4003 to
+untrusted networks.
 
-The Bluetooth encoder accepts only bounded ring colors and masks. The
-H60A6 Local provider owns the Bluetooth connection. Preview requires a
-complete static RGB baseline and confirms restored colors and brightness
-by device readback. It never sends a power command. External state
-changes stop rendering and may supersede the original ring snapshot.
+LAN power-off is refused for an H60A6 whose Wi-Fi firmware is older than 1.00.49
+or unknown, because that light can restart and turn back on.
 
-Applying a ring design requires administrator confirmation, a current
-matching RGB baseline and a powered-on fixture. External control can
-still race a multi-packet write. If readback fails, the action reports a
-possible partial update and the editor requires a new read before retry.
-Brightness-only writes exclude zero and the center mask and require an
-explicitly confirmed, powered-on static RGB target. The result is checked
-against all original RGB and unselected brightness values.
-One validated set of twelve RGB triples is stored privately per H60A6
-Local config entry. Loading the saved design has no device side effects.
+## Bluetooth
 
-The Platform client supports only the official HTTPS discovery, scene catalogue
-and device control routes. It sends the key in a request header, disables
-redirects, bounds response size and duration, and suppresses upstream
-exception text. Administrator authorization applies to the actions.
-DIY activation and Bluetooth writes require explicit confirmation.
+Lights are found by their advertised name and model. A nearby device could
+advertise the same name. It would receive light commands only; no account data or
+credentials are sent over Bluetooth.
 
-The optional Platform API key stays in the Home Assistant config entry
-options and is never prefilled in the options form. Activation resolves
-an exact unambiguous DIY name from that target's current catalogue and
-rechecks the configured account and entity before sending one write.
-Factory playback uses the same checks and sends only the two IDs for one
-exact catalogue match. An invalid credential creates a redacted repair issue. The write is not
-retried automatically. The read and write share the same account pace.
+The integration sends light commands only: power, colour, brightness, scenes and
+effects. It never sends firmware or factory-reset commands. Effect definitions
+are validated before they are uploaded.
 
-## WebSocket capability discovery
+## Actions and permissions
 
-The authenticated command filters main and zone entity IDs using Home
-Assistant read permissions. It reads cached state and metadata only.
-Responses omit network addresses, device fingerprints, authentication
-material and private cloud catalogue contents. Account configuration
-flags are visible only to administrators.
+| Actions | Who can run them |
+| --- | --- |
+| Govee account actions (`list_diy_scenes`, `play_diy_scene`, `cloud_capabilities`, `play_cloud_*`, `play_factory_scene`, `set_cloud_*`) | Administrators. Actions that change a light also need `confirm: true`. |
+| Effect and ring actions (`play_effect`, `set_effect`, `save_effect`, `delete_effect`, `list_effects`, `list_lights`, `read_ring`, `paint_ring`) | Any signed-in Home Assistant user, because Home Control calls them for everyone. |
 
-## Migration preview and entity ID handover
+Known limits of the second group:
 
-Only a Home Assistant administrator can request the report. It reads the
-registry, configured LAN identity and visible Ultimate LAN state. The
-response contains entity IDs and match outcomes. It excludes device
-fingerprints, credentials and addresses and performs no writes.
-Duplicate claims and unsupported providers require manual review.
-Govee LAN cannot authenticate a physical fixture, so a reported
-candidate does not authorize a cutover.
+- They do not check per-entity permissions, so a user who is restricted to some
+  lights can still use them on the others.
+- `list_lights` returns each light's Bluetooth address.
+- Any signed-in user can save or delete a custom effect.
 
-The two handover actions require administrator authorization and explicit
-confirmation. Preparation stores one verified legacy identity privately.
-Adoption matches the stored model and LAN identity to exactly one online
-Ultimate light. It refuses a live legacy registration or an occupied ID
-and never deletes registry entries or sends device commands. The operator
-verifies the physical identity and retains the full backup before cutover.
+## Govee account
+
+The API key is stored in the hub's options in Home Assistant. The options form
+never shows it, and it is sent only in a request header to Govee's official
+HTTPS API. Redirects are disabled, response size and duration are bounded, and
+error texts from Govee are not passed on. A rejected key creates a repair issue
+that does not contain the key.
+
+Starting an account scene resolves the exact name in that light's current
+catalogue, then checks the account and the light again before one command is
+sent. That command is not retried.
+
+## Home Control script
+
+The menu script is public to anyone who can reach Home Assistant. It contains no
+household data or credentials. Home Control loads it for administrators only.
+The script keeps the ring painter's last drawing in the browser's local storage.
+
+## Diagnostics and logs
+
+Downloaded diagnostics contain models, Wi-Fi firmware versions, connection
+status and the last command's result. They leave out device IDs, addresses and
+credentials. Home Assistant's log can contain a light's Bluetooth address, so
+check a log before sharing it.

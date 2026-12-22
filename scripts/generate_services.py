@@ -18,11 +18,14 @@ def main() -> int:
     check = parser.parse_args().check
 
     metadata = run_path(str(INTEGRATION / "spec.py"))
+    labels = run_path(str(INTEGRATION / "presets.py"))["LABELS"]
+    languages = {"en": 0, "tr": 1}
     source = metadata["CONFIG_TEXT"]
     stale = []
     for language, (title, description, duplicate) in source.items():
         transport, result = metadata["DEVICE_TEXT"][language]
         cloud = metadata["CLOUD_TEXT"][language]
+        lights = metadata["LIGHT_TEXT"][language]
         strings = {
             "config": {
                 "step": {"user": {"title": title, "description": description}},
@@ -58,7 +61,20 @@ def main() -> int:
                 "sensor": {
                     "active_transport": {"name": transport},
                     "last_command_result": {"name": result},
-                }
+                },
+                "light": {
+                    **{key: {"name": name} for key, name in lights.items()},
+                    "main": {
+                        "state_attributes": {
+                            "effect": {
+                                "state": {
+                                    key: names[languages[language]]
+                                    for key, names in labels.items()
+                                }
+                            }
+                        }
+                    },
+                },
             },
         }
         contents = json.dumps(strings, ensure_ascii=False, indent=2) + "\n"

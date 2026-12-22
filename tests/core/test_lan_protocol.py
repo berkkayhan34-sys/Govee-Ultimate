@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Independent JSON vectors from Govee's browser-rendered LAN guide."""
 
+import base64
 import json
 import unittest
 from ipaddress import IPv4Address
 
 from core.lan_protocol import (
+    RAZER_OFF,
+    RAZER_ON,
     SCAN,
     STATUS,
     Discovery,
     Intent,
     LightState,
     decode_response,
+    encode_frames,
     encode_intent,
+    encode_razer_colours,
 )
 
 
@@ -97,3 +102,50 @@ class TestLanProtocol(unittest.TestCase):
         for packet in cases:
             with self.subTest(packet=packet[:100]):
                 self.assertIsNone(decode_response(packet))
+
+    def test_pass_through_carries_frames_in_order(self):
+        first, second = bytes(range(20)), bytes([0x33, 5, 4] + [0] * 17)
+        message = json.loads(encode_frames((first, second)))["msg"]
+        self.assertEqual(message["cmd"], "ptReal")
+        self.assertEqual(
+            [base64.b64decode(c) for c in message["data"]["command"]], [first, second]
+        )
+
+    def test_pass_through_refuses_what_the_light_cannot_read(self):
+        for frames in ((), (bytes(19),), (bytes(20), bytes(21)), (bytes(20),) * 200):
+            with self.subTest(count=len(frames)):
+                with self.assertRaises(ValueError):
+                    encode_frames(frames)
+
+    def razer(self, packet):
+        message = json.loads(packet)["msg"]
+        self.assertEqual(message["cmd"], "razer")
+        return base64.b64decode(message["data"]["pt"]).hex()
+
+    def test_stream_start_and_end_are_what_the_strip_took(self):
+        # Sent to the H612F by hand on 2026-12-17.
+        self.assertEqual(self.razer(RAZER_ON), "bb0001b1010a")
+        self.assertEqual(self.razer(RAZER_OFF), "bb0001b1000b")
+
+    def test_a_streamed_picture(self):
+        self.assertEqual(
+            self.razer(encode_razer_colours(((1, 2, 3),), blend=True)),
+            "bb0005b001010102030e",  # checksum worked by hand
+        )
+        self.assertTrue(
+            self.razer(encode_razer_colours(((255, 0, 0),) * 10)).startswith(
+                "bb0020b0000a" + "ff0000" * 10
+            )
+        )
+
+    def test_a_picture_the_strip_cannot_show_is_refused(self):
+        for colours in (
+            (),
+            ((0, 0, 0),) * 11,
+            ((256, 0, 0),),
+            ((0, 0),),
+            ((0, 0, 1.0),),
+        ):
+            with self.subTest(colours=colours):
+                with self.assertRaises(ValueError):
+                    encode_razer_colours(colours)

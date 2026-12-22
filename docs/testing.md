@@ -9,8 +9,38 @@ uv sync --locked
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked python scripts/generate_services.py --check
+uv run --locked python scripts/generate_home_control.py --check
 uv run --locked pytest
+node --test tests/frontend/*.cjs
 ```
+
+The `generate_home_control.py` and `node` checks are not part of the GitHub
+workflow, so run them locally. The GitHub workflow also runs Hassfest and HACS.
+
+## 0.3.1
+
+On 2026-12-22 the commands above passed on Linux with Home Assistant 2026.10.4:
+99 Python tests and 28 frontend tests. Hassfest reported no invalid
+integration. HACS validation runs only on GitHub.
+
+Watched on the lights by the owner:
+
+| Light | Checked | Date |
+| --- | --- | --- |
+| H60A6 | The smooth built-in effects and the 11 scenes built into the firmware | 2026-12-17 and 2026-12-18 |
+| H60A6 | Ring painter with a centre of several colours | 2026-12-18 |
+| H612F | The 11 offered Govee scenes, and the LAN stream settings used for Rainbow | 2026-12-17 and 2026-12-18 |
+
+Not checked: other Govee models, several H60A6 lights at once, Bluetooth
+proxies, account snapshots, and whether music modes react to sound.
+
+## Development log
+
+The sections below are dated records of earlier versions, kept as evidence. Up
+to and including "H60A6 ring design" they describe 0.2.2 and its candidates,
+which used the H60A6 Local integration for Bluetooth. Many actions and pages
+named there no longer exist. Do not follow them as test instructions for the
+current version.
 
 Phase 0 tests verify hub creation, duplicate setup rejection, deletion and
 creation again, and generated translation freshness. The three GitHub jobs
@@ -118,8 +148,10 @@ scene.
 
 Home Control 0.49.1 loaded the v1 provider and registered the expected
 menu path. An HTTP download of the menu matched the deployed file hash.
-Run `node --test tests/frontend/home_control.test.cjs` for the admin/version
-gate, keyboard access, device targeting and preview constraints. The
+Run `node --test tests/frontend/` for the current Home Control pages (see
+"Home Control pages and the ring painter" below). The checks described in
+the rest of this section were made on the 0.2.2 menu, which has since
+been replaced. The
 selected-light page sets brightness only on the selected powered-on
 light when the slider is released or adjusted by keyboard. In an
 isolated browser fixture with two lights and Home Control's slider
@@ -554,3 +586,67 @@ each write action. A final Bluetooth snapshot matched initial power,
 global brightness, every segment's color and brightness, and center
 power and color. Physical segment order, long-run radio stability
 and device coverage beyond this H60A6 remain unverified.
+
+The native-scene encoder accepted all 86 entries in the installed H60A6
+catalogue in a read-only audit. It framed 15 as A3 uploads, 60 as A4
+uploads and 11 as built-in activations. The audit checked each
+activation code against the catalogue and made no device writes.
+Action tests cover powered-off devices, an interrupted Bluetooth write,
+and a wrong or correct scene code in the reply. Optical playback
+and other regional catalogues remain unverified.
+
+## H612F streams and scenes
+
+On 2026-12-17 the owner watched the H612F while
+streams were sent from the Mac (no Home Assistant involved). 25
+pictures a second of one fading colour looked smooth. A moving rainbow
+of 10 colours looked smoother with blending on and the strip's own
+fade off, but never smooth. 50 a second looked worse. With blending
+off and HSV colours each colour flashed to a primary first. The owner
+kept 10 unblended constant-sum blocks as the Rainbow without calling it
+smooth. Offline
+tests cover the picture encoding against the vectors the strip took,
+that a newer command waits for the stream to hand the light back, the
+end on a reported power-off and on close, and the effect through the
+light entity. The streamed Rainbow in Home Assistant itself has not been
+watched yet. Speed and colour calibration of the strip's 78 scenes is
+still open.
+
+On 2026-12-18 the owner watched the strip's scenes. 11 played cleanly and are
+offered. The other 67 dropped frames, with the strip's Gradient switch on or
+off, and are no longer offered.
+
+## Home Control pages and the ring painter
+
+On 2026-12-18 the frontend suite was rewritten for the current menu.
+`tests/frontend/home_control.test.cjs` runs `menu.js` against a fake of
+Home Control's plugin API 1 and records every service call. It checks the
+API version and administrator gates, the light list and light pages, that
+a light another integration owns gets no page or painter, deleting a saved
+effect after confirmation, and the cloud scenes' 2 s request gap. For the
+painter it checks that only the H60A6's whole light gets it, that it draws
+the read ring and centre, and that a one-colour centre is sent as segment
+colours. It also checks that a centre of several colours is sent as a still
+drawing and kept in the browser, and that a refused command changes nothing.
+`tests/frontend/ring_painter.test.cjs` checks that the canvas has each of
+the 133 cells once and that every centre cell lies within the wedge
+`drawing.py` lines it up with. Four mutations of `menu.js` (painter on
+the ring part, never a drawing, success on a refused call, a centre cell
+missed by "Select the centre") each failed the suite.
+
+The same day a drawing with a multi-colour centre showed on Berk's H60A6.
+Berk tried the painter the same evening: the centre painting worked, but
+a downward drag closed the popup and a selected cell's outline was cut
+off. The tests now also check the canvas's `touch` class (Home Control's
+popup leaves drags inside it alone), that the outlines are drawn above all
+cells, the colour from Home Control's picker, the selection kept across
+the colour wheel, and undo, including an undo the light refuses. Five
+mutations of these behaviours each failed the suite.
+
+Later that evening Berk asked for painting without an Apply button: a
+colour picked on the wheel paints the selected cells on the light at once,
+and the painter comes back with nothing selected. The suite runs it
+against a fake light that keeps what it is sent. It checks one upload at a
+time with only the newest colour waiting, no read of the light while a
+picture is on its way, one undo per visit to the wheel, and a refused
+colour. Six mutations of this flow each failed the suite.

@@ -1,6 +1,54 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Changelog
 
+## 0.3.1
+
+The first release since 0.2.2. Version 0.3.0 was not published.
+
+### Before you update
+
+- **The H60A6 connects directly over Bluetooth.** It no longer needs the H60A6
+  Local integration. Disable that integration, because the light accepts one
+  Bluetooth connection at a time. See the
+  [migration guide](docs/manual/migration.md) to keep your entity IDs.
+- **These actions were removed:** `apply_ring_design`, `get_fixture_state`,
+  `get_segment_state`, `list_local_scenes`, `load_ring_design`,
+  `migration_adopt`, `migration_prepare`, `migration_preview`,
+  `play_local_scene`, `save_ring_design`, `set_segment_brightness`,
+  `set_segment_color`, `set_segments` and `stop_effect`. Start scenes with
+  `light.turn_on` and colour the ring with `paint_ring`.
+- **`play_effect` changed.** It now starts an effect that keeps playing, instead
+  of a short preview. Update automations that use it.
+- **Home Control 0.54.0 or later is needed** for the effects in Home Control.
+  Older versions refuse this version's declaration.
+
+### H60A6 ceiling light
+
+- All 85 Govee scenes play over Bluetooth without the cloud. 74 of them can be
+  played in other colours or at another speed.
+- 14 built-in effects, ten smooth ones and four pictures.
+- Your own effects, with `save_effect`, `delete_effect` and `list_effects`.
+- Separate entities for the centre panel and the ring, and for each ring
+  segment (disabled by default).
+- A ring painter in Home Control. It paints each ring wedge and each cell of the
+  centre as soon as you pick a colour, and has undo.
+- White is reported as white, not as an orange tint.
+
+### H612F light strip
+
+- 11 Govee scenes play over Wi-Fi. The others dropped frames on the strip and
+  are not offered.
+- Rainbow flows along the strip, and Fade cross-fades the whole strip from one
+  colour to the next. Both take your own colours and speed.
+
+### Home Control
+
+- Effects and scenes are in each light's popup, in groups and with pictures that
+  show how they look on the light.
+- An effect can be played in up to five colours of your choice (`set_effect`).
+- Settings → Govee shows each light's connection, saved effects and account
+  scenes.
+
 ## 0.2.2
 
 - Add Home Control pages for per-light brightness, categorized H60A6

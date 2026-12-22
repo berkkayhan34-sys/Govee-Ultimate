@@ -1,0 +1,632 @@
+{
+ "source": "https://app2.govee.com/appsku/v1/light-effect-libraries",
+ "fetched": "2026-12-16",
+ "skus": {
+  "H612F": [
+   {
+    "name": "Sunrise",
+    "category": "Natural",
+    "code": 0,
+    "param": null,
+    "scene_type": 0,
+    "cmd_version": 0
+   },
+   {
+    "name": "Sunset",
+    "category": "Natural",
+    "code": 1,
+    "param": null,
+    "scene_type": 0,
+    "cmd_version": 0
+   },
+   {
+    "name": "Forest",
+    "category": "Natural",
+    "code": 2260,
+    "param": "AyYAAQAKAgH/GQG0CgoCyBQF//8AAP//////AP//lP8AEACWAAAAACMAAgYDAgH/FAHXAAAB6goEBP8AtP8AR///4/8AAAAAAAAAABoAAAABAAFzcwEAFBQC7hQBAP8AAAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Aurora",
+    "category": "Natural",
+    "code": 2261,
+    "param": "AiAAAAABAgH/MgEAAAAA+jIDAP8AAP//qv8AAwCAAAAAACMAAAADAgH/GQP6AAAC+gAEf/8A//8AoP//AP//FAH1AAD/AA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Lightning",
+    "category": "Natural",
+    "code": 2165,
+    "param": "ASmBAgEBAgH/AAH/AQEC/yMG////AAAA////AAAA////AAAAFQXMEQXNAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Starry Sky",
+    "category": "Natural",
+    "code": 2166,
+    "param": "AiAAAAACAAH/GQF4MjICyDIDAAD/AH7/AAD/AAAAAAAAACMAAg8DAAH/FAH6FBQC/TIEAAD/////AOz/AAD/AAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Spring",
+    "category": "Natural",
+    "code": 2167,
+    "param": "AykAAgoFAgH/GQAAAAAC+jIG/zgA/38AAP8AAAAAAP//iwD/AACAAAAAACMAAh4KAAH//wAAAAAB+gAE8QAd/3UA/8AA/0sAAAD/AAH6AB0AAAABAAEyAAHIMjICyDICAP8A//8AAAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Summer",
+    "category": "Natural",
+    "code": 2168,
+    "param": "AhoAAAABAgH//wAAAAAA/zIBM///AwCAAAAAACYAAh4KAAH//wAAAAAA+gAFAAD/AP///8AA//8AAAX/AAAAAAD/AA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Fall",
+    "category": "Natural",
+    "code": 2262,
+    "param": "AhoAAAABAgH//wAAAAAA/zIB/zgAAwCAAAAAACkAAgcDAAH//wAAAAAA+gAG8QAd/3UA/8AA/0sA/wAAAAAAEADcAAD/AA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Winter",
+    "category": "Natural",
+    "code": 2263,
+    "param": "AxoAAAABAgH/MgHIFAoA/TIB////AwCAAAAAACMAAgcDAAH/BQCgFBQB5gAE////t///pv//d///FAHIEQHn/yMAAgcDAAH/BQCgFBQB5goE////t///pv//d///EQHIEgHnAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Rainbow",
+    "category": "Natural",
+    "code": 22,
+    "param": null,
+    "scene_type": 0,
+    "cmd_version": 0
+   },
+   {
+    "name": "Rainbow B",
+    "category": "Natural",
+    "code": 11707,
+    "param": "ASkAAAAGAgH/gQD5FBQDABQG/wAA/38A//8AAP8AAP//AAD/EAD3AACAAA==",
+    "scene_type": 2,
+    "cmd_version": 1
+   },
+   {
+    "name": "Fire",
+    "category": "Natural",
+    "code": 2264,
+    "param": "BRoAAAAKAAFwMgO7FBQCABQB////AwD/EwD2ASNFAAADAgH/mQL/Xx4CAP8E/20H/00H/w4H/wgJEgDwAgCAAiNBAAADAgH/mQL/Xx4CAP8E/20H/00H/w4H/wgJEADwAACAAikkAAABAAH/AACAFBQB6RQG/xUH/zkH/44H/14H/wcT/w8HFwD0AAD/BCkkAAABAAH/AACAFBQB6RQG/xUH/zkH/44H/14H/wcT/w8HFQD0AAD/BA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Wave",
+    "category": "Natural",
+    "code": 2265,
+    "param": "ASMAAAACAAH//wAAAAAC/TIEAAD/AH7/AOz/AAD/EwH1AAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Deep sea",
+    "category": "Natural",
+    "code": 2266,
+    "param": "Ah0AAAABAAH//wAAAAAA3DICAGT/AAD/AAAAAAAAABoAAgYCAgH/KAHXAAAAADIBAP+WAAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Karst Cave",
+    "category": "Natural",
+    "code": 2267,
+    "param": "AyYAAQAKAgH/GQFkCgoCyBQFvQD//0kA/5YAnv8AFP//EgFkAAAAACkAAgcDAgH/ZAHMAAAB5hQGBP8AAP8AiwD//0v/8QAe//8AAAAAAAAAACAAAAABAAGWMgDmFBQC+hQDAMz/AG7/AAP/AAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Glacier",
+    "category": "Natural",
+    "code": 2268,
+    "param": "BCBQAQAFAAH/AADsMjICZAADAAD/AP//////FgD3AAAAACBVAQAFAAH/AADsMjICZAADAAD/AP//////FAD3AAAAACkAAgQCAAH/AALxMjIC1xQGAP//AAAA////AAAA////AP//AAAAEgDnACYAAgQCAAH/AALwMjIC3AIFAP//AAAA////AAAAAP//AAAAEgDlAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Gobi Desert",
+    "category": "Natural",
+    "code": 2176,
+    "param": "AiCgAQAyAAGWlgAAAAAA3BQDljIAyDwA0jIAAAAAAAAAAB0AAgUBAAH/FAHwFFAC+kYC/38A/7QAAAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Moonlight",
+    "category": "Natural",
+    "code": 2269,
+    "param": "AiAAAgcDAgFkZABkAAAC5hQD//8A//+g////AAAAEALWAB2gAAAKAAFkHgAAAAAA/RQCAABQAB6gAAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Flower Field",
+    "category": "Natural",
+    "code": 2270,
+    "param": "AiygAgYDAAH/AADPAAAC9gAH0QBe/wMA/2wA//8A/38A/wAA9QD/AAAAAABDABqgAAABAAEyGgAAAAAA+hQBzwBiAAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Downpour",
+    "category": "Natural",
+    "code": 2179,
+    "param": "BCMwAgQBAAH/AAL/AgIA/2QE////AAAAAAAAAAAAAACAEQD0ACkUAgIBAAH/AAD/AQQA/yYGAAAAAAAA////AAAA////AAAAAACAEwDfAC9CAgUDAAL/AAL/AgH/AAD7KMgA/x4GAAAAAAAAAAAAAAAA////AAAAAACAAACAACAAAAAyAgIHAgGbgMgEAwOZfMAAgBQB////AACAAACAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Sunny",
+    "category": "Natural",
+    "code": 2271,
+    "param": "Ax0AAAABAAHxwwB/FBQAkgICAP//AAD/AAB/AAB/AR0AAgcDAAHxwwDKFBQAfxQC////AAAAAAB/EQD0AR0AAgcDAAHxwwDKFBQAfxQC////AAAAAAB/EwD0AQ==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Volcano",
+    "category": "Natural",
+    "code": 2295,
+    "param": "BSYwAQADAgH/AAD/FBQB/w8F/wAAAAAA/ysGAAAA/1EHEgDxAADUACY3AQADAgH/AAD/FBQB/w8F/wAAAAAA/yoHAAAA/1kHEADxAADUAB1DAQAEAAH/GgD/FBQB0w8C/wAA/xEHEQD0AADUAB0lAAABAgGyDQDTGRkA0w8C/0UH/wAAEAD0AADUAB0jAAABAgGyDADTGRkA0w8C/zoH/wAAEgD0AADUAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Meteor shower",
+    "category": "Natural",
+    "code": 2272,
+    "param": "Ah01AQACAgH/qwIAAAABAAACAP//////AAD6EAH3ACAwAQADAgH/qwIAAAABAAADAAD/AP//////AAD6EAH3AA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Flying",
+    "category": "Natural",
+    "code": 2184,
+    "param": "Ax0AAgYDAgG9YgPMCgoDxhQC/44H/wYVBADQAQD5BSMAAgUCAgHbWQPMCg8DzRQE7Tj+//sHSO3+Of5dBADQAQD5BSAAAAABAAHMzAK+CgoA7kYD/26Y/1MN/9gvAACAAACAAQ==",
+    "scene_type": 2,
+    "cmd_version": 1
+   },
+   {
+    "name": "Tree shadow",
+    "category": "Natural",
+    "code": 2185,
+    "param": "Ah0AAAABAAGnVQO+Dw+A6RQCdP5eUP4IAACAAACAACkAAgYBAAGPRgPLBQoA6RQG/+0w5/9jAAAAAAAA//8AAAAABQDjAAD7AA==",
+    "scene_type": 2,
+    "cmd_version": 1
+   },
+   {
+    "name": "Cherry blossoms",
+    "category": "Natural",
+    "code": 2186,
+    "param": "Ah0AAAABAAFwcACAFBQA3BQC/zft/wb+AACAAACAAB0AAgUBAAE9GgCAFBQBgBQC/2r39Iv+AACAEgD1AA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Stream",
+    "category": "Natural",
+    "code": 2187,
+    "param": "Ax2RAAACAgGdgwAAFBQAABQCW/+1VSr/FAP4AACAABoQAAABAAG1tQAAFBQA/xQBLpT/AACAAACAABqRAAACAgH/TALRFBQAABQBeP7ZBAD9AADpAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Ripple",
+    "category": "Natural",
+    "code": 2273,
+    "param": "BRoAAAABAAH/AACAFBQAgBQBAAD/AACAAACAABpQAAABAAH/AACAFBQAgBQBAP//FgD3AACAABpVAAABAAH/AACAFBQAgBQBAP//FAD3AACAABoyAAABAAHMzACAFBQAgBQBCP9wFgD2AACAARo1AAABAAHMzACAFBQAgBQBCP97FAD2AACAAQ==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Christmas",
+    "category": "Festival",
+    "code": 2274,
+    "param": "AykAAgcDAgH/GQAAAAAC+jIG/zgA/38AAP8AAAAAAP///wAAFAH3AAAAACMAAgcDAAH/GQHmMjIB+jIE8QAdAP8AAP//////FgH3EgHcACAAAAABAgH/AAD+FBQA/xQD/wAAAAAAAP8AEQCAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Halloween",
+    "category": "Festival",
+    "code": 1173,
+    "param": "gwb/9QAFAP///wUA/+n/BQD///8FAP/p2QUA//j/BgAE/x4A/1oA/zIA/3gA",
+    "scene_type": 1,
+    "cmd_version": 0
+   },
+   {
+    "name": "Candlelight",
+    "category": "Festival",
+    "code": 9,
+    "param": null,
+    "scene_type": 0,
+    "cmd_version": 0
+   },
+   {
+    "name": "Birthday",
+    "category": "Festival",
+    "code": 2275,
+    "param": "Ai8AAgcDAgL/GQAAAAD/GQAAAAAC+jIG/zgA/38AAP8AAAAAAP//iwD/AACAAAAAACMAAgoBAAH//wAAAAAB+gAE8QAd/3UA/8AA/0sAAAD/AAH6AA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Fireworks",
+    "category": "Festival",
+    "code": 2276,
+    "param": "AiOgAQAKAAH/NAD/PHgCZAAE/wAAiwD/AP//AAD/FAD8AAAABTIAAggEAAH/AAL/eDwC/gAJ/wAAAAAA//8AAAAAAAD/AAAAAP//AAAAiwD/AAAAEgPxBA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Party",
+    "category": "Festival",
+    "code": 2192,
+    "param": "AzgAAh4KAgH/GQEUAAAC/xQL/wAAAP//AAD/////AAD//wAAiwD/AAAA////AP8AiwD/AAD/AAAAACwAAh4PAgH/GQMAMjIC+gAH/wAAAP//AAD/////AAD//wAAiwD/FADIAAAAACAAAAABAAEyMgAAMjIC/woD/xP//38AAAD/EQCAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Dance Party",
+    "category": "Festival",
+    "code": 2193,
+    "param": "AiwAAh4PAgH/GQEUAAAC+gAH/wAAAP//AAD/////AAD//wAAiwD/AAD/AAAAACwAAh4PAgH/GQMAMjIC+gAH/wAAAP//AAD/////AAD//wAAiwD/AAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Mother's Day",
+    "category": "Festival",
+    "code": 2194,
+    "param": "AiAAAAABAAH//wEAAAAA3DID/wsA6QD/zAD/AAAAAAAAACAAAigBAgH/KAHXIBQAADID/3///z8A////AAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Father's Day",
+    "category": "Festival",
+    "code": 2195,
+    "param": "Ah0AAAABAAH//wEAAAAA3DICAAD/AP//AAAAAAAAABoAAigBAgH/KAHXIBQAADIB////AAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "White Light",
+    "category": "Life",
+    "code": 10567,
+    "param": "ARoAAAABAAH//wAAFBQAABQB/9JLAACAAACAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Sweet",
+    "category": "Life",
+    "code": 1170,
+    "param": "gwH/tP8yAATwAB7qACu8AP/jAP8=",
+    "scene_type": 1,
+    "cmd_version": 0
+   },
+   {
+    "name": "Romantic",
+    "category": "Life",
+    "code": 7,
+    "param": null,
+    "scene_type": 0,
+    "cmd_version": 0
+   },
+   {
+    "name": "Movie",
+    "category": "Life",
+    "code": 4,
+    "param": null,
+    "scene_type": 0,
+    "cmd_version": 0
+   },
+   {
+    "name": "Technology",
+    "category": "Life",
+    "code": 2277,
+    "param": "AiMAAAAEAgH//wMAAAACADIEiwD/AAD//xP/CP78EAHuAAAAACMAAAAEAgH//wMAAAACADIEiwD/AAD/////AP//EgHuAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Siren",
+    "category": "Life",
+    "code": 2278,
+    "param": "Ah0AAAAKAAH//wAAAAAC/xQC/wAAAAD/EADIAAAAACMAAggDAAH//wAAAAAA/woE////AP//AAD/////EQD6AAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Night",
+    "category": "Life",
+    "code": 2197,
+    "param": "Ah0AAAAFAAGWBQGWMjIC3DICAAD/nADIAAAAAAAAACAAAAADAgGWBQHXMjICADIDiwD/AAAAAAD/AAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Sleep",
+    "category": "Life",
+    "code": 2198,
+    "param": "ASAAAAAFAAFMMwGWMjIC3DID/38A/0EA/7AAAAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Morning",
+    "category": "Life",
+    "code": 2199,
+    "param": "Ah0AAAABAAHIMgFkMjIAyDIC////AP//AAAAAAAAABoAAgoBAgH/KAG0MjIAADIBAP+WAAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Afternoon",
+    "category": "Life",
+    "code": 2200,
+    "param": "Ah0AAAABAAH//wAAAAAA3DIC////AP//AAAAAAAAAB0AAgoBAgH/KAHXAAAA+jICAMX/////AAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Work",
+    "category": "Life",
+    "code": 2201,
+    "param": "AR0AAAABAgH//wAAAAAA+pYC////j///AAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Leisure",
+    "category": "Life",
+    "code": 2279,
+    "param": "AiAAAAABAgH/MgAAAAAA9TID/wAA/2wA/38AAwCAAAAAAB2gAAAFAgH/MgD/FBQA8DIC/1AA7AAmAwCAEQD8AA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Meditation",
+    "category": "Life",
+    "code": 2203,
+    "param": "AiMAAAABAgHnNQAAAAAAblMEKwf/Bhz+Bkb+B3v/AwAcAAAAAB0AAQAKAgH/MgAAMgAA+jICAAB4AABQAwCAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Colorful",
+    "category": "Life",
+    "code": 2204,
+    "param": "ASYAAgoFAAH//wCeAAAB9QAF8QAd/3UA/8AA/0sA/1h7AAD/AAH6Aw==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Candy",
+    "category": "Life",
+    "code": 2205,
+    "param": "ASMAAAAKAAH//wAAFBQCABQE/0pV/1UhpP5eVvv+AACAAACAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Dreamlike",
+    "category": "Life",
+    "code": 2206,
+    "param": "AiMAAAAEAgH/UACAFBQDtgoEElP+iwD/MU7/iwD/AAD6AACAACAAAggBAAH//wM9CgoA/gED////AP//Nsn+AADuAACAAA==",
+    "scene_type": 2,
+    "cmd_version": 1
+   },
+   {
+    "name": "Dreamland",
+    "category": "Emotion",
+    "code": 2280,
+    "param": "BRoAAQABAAH//wCAFBQB/xQB2gf/FQD1AACAARoAAQABAAH//wCAFBQB/xQBaC7/FQH0AACAARoAAQABAAH//wCAFBQB/xQB/zkHEQL0AwCAARoAAQABAAH//wCAFBQB/xQB/wbZFQD0AACAAR0AAAAKAAH//wCAFBQAwxQC/0AH/weNBQT3AACAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Energetic",
+    "category": "Emotion",
+    "code": 16,
+    "param": null,
+    "scene_type": 0,
+    "cmd_version": 0
+   },
+   {
+    "name": "Profound",
+    "category": "Emotion",
+    "code": 2281,
+    "param": "AiMAAAAKAgH/CgIAAAACAAAEAAD/AHr/AMf/AP//EAD1AAAAACMAAAAKAgH/CgIAAAACAAAEAAD/AHH/ALL/AP//EgD1AAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Quiet",
+    "category": "Emotion",
+    "code": 2209,
+    "param": "ASAAAAAIAgH/MgHIMhQC+jIDbv8A1f8A1f8AEQKAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Warm",
+    "category": "Emotion",
+    "code": 2210,
+    "param": "AyNQAQAPAgH/CgIAAAACAAAE/wAA/1oA/3gA5QA2EAD6AAAAACMAAQAPAgH/CgIAAAACAAAE/wAA/1oA/3gA8gAcEAD6AAAAABoAAAABAgGWMgAAAAAA+jIB/4H/EQCAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Flow",
+    "category": "Emotion",
+    "code": 2211,
+    "param": "ASkAAQAyAgH/MgD/MhkB/AAGAP//AKP/AHT/AAAAAAAAAAAAAAAAAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Longing",
+    "category": "Emotion",
+    "code": 2212,
+    "param": "AiMAAAACAgH/MgHIMlAB0zIEAAD/AHr/swCb/zP/AAAAAAAAACMAAg8FAgH/CgPIMjIByDIEjAD/AHH/iwD//0n/FAGWAAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Happy",
+    "category": "Emotion",
+    "code": 2282,
+    "param": "BSkAAAAIAAH/AAP/ZGQCADIG/wAA/38A//8AAP//AAD/AP8AEgD3AAAAAhoRAAABAgH/AAAAAAAA/zIBiwD/AAAAEgH3ARoTAAABAgH/AAAAAAAA/zIBAAD/AAAAEgH4ARoVAAABAgH/AAAAAAAA/zIBAP8AAAAAEgH6ARoVAAABAgH/AAAAAAAA/zIBAP//AAAAEgH8AQ==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Mysterious",
+    "category": "Emotion",
+    "code": 2283,
+    "param": "AikAAAABAAH/AAH/ZGQA+QMG/wAAAP8AAAD//38A//8AiwD/AAAAAAAAAikAAAAIAAH/AAP/ZGQCADIG/3D//38A//8AAP//AKD/AP8AEgD3AAAAAg==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Release",
+    "category": "Emotion",
+    "code": 2284,
+    "param": "AiZQAQAFAAH/AAAAZAoCyBQFAAD/AP//AP8A//8A/38AFgD5AAAAACZVAQAFAAH/AAAAZAoCyBQFAAD/AP//AP8A//8A/38AFAD5AAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Game",
+    "category": "Emotion",
+    "code": 2285,
+    "param": "AiYAAAAFAAH//wAAAAAC/zIFiwD/AAD//xP//38A/wAAEwH5AAAAACYAAAADAAH//wAAAAAC/zIFiwD/AAD/AAAA////AP//EwH6AAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Disco",
+    "category": "Emotion",
+    "code": 2286,
+    "param": "AiwAAgQDAgH//wAAAAAB/wAH/wAAAP//AAD/////AAD//wAAiwD/AAD/EAHvACkAAgoFAgH/CgAZAAAC/zIGiwD/AAD/AAAA////AAAA/wAAAwCAEgH1AA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Optimistic",
+    "category": "Emotion",
+    "code": 2287,
+    "param": "ASAAAAABAAHl5QAAFBQBAAED/2iN//JuGP6DAACAAACAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Heartbeat",
+    "category": "Emotion",
+    "code": 2288,
+    "param": "Ah0AAAACAgH/BAEAFBQCABQC/wf7B/P/AACAAACAAB0AAAABAgH/BAOAFBQA/AgC/wAAAAAAAACAAACAAQ==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Cheerful",
+    "category": "Emotion",
+    "code": 2220,
+    "param": "Ax1QAQAFAAH//wGAFBQBgBQC/38A/wAAFQD6AACAAR1VAQAFAAH//wGAFBQBgBQC/38A/wAAFwD6AACAASAAAAADAAFtbQD5FBQCABQD//8A/4Un//8AAgD4AACAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "The Piano",
+    "category": "Funny",
+    "code": 2289,
+    "param": "AykAAAABAAH//wCAFBQA2hQGAAD//wAA/38A//8AAP//iwD/AACAAACAACAAAgIBAgH/MwD1FBQAgAUDAP//iwD///8ABgD4AACAARoAAgMBAgH/MwD1FBQAgAUB////BgD4AACAAQ==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Flash",
+    "category": "Funny",
+    "code": 2290,
+    "param": "ASagAQAEAAH//wAAAAAA/BQF//8A/38A/0UA/wAA2wBIFAH7AAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Fight",
+    "category": "Funny",
+    "code": 2291,
+    "param": "BSMgAQABAgH//wD/FBQB/wYE/wAAAP////8AAP8AFADyAACAACMkAQABAgH//wD/FBQB/wYE/wAAAP8A//8AAP//FQD3AACAACMiAQABAgH//wD/FBQB/wYE/wAAAP8A//8AAP//FgDyAACAACMmAQABAgH//wD/FBQB/wYE/wAAAP8A//8AAP//FgDyAACAACMoAQABAgH//wD/FBQB/wYE/wAAAP8A//8AAP//EADyAACAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Stacking",
+    "category": "Funny",
+    "code": 2292,
+    "param": "AiAAAAABAAH//wAAAAAAyDID/wAAAP8AAAD/FADOAAAAACAAAQABAAH//wAAAAAAyDID/wAAAP8AAAD/EgD8AAAAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Twinkle",
+    "category": "Funny",
+    "code": 8,
+    "param": null,
+    "scene_type": 0,
+    "cmd_version": 0
+   },
+   {
+    "name": "Breathe",
+    "category": "Funny",
+    "code": 10,
+    "param": null,
+    "scene_type": 0,
+    "cmd_version": 0
+   },
+   {
+    "name": "Spin",
+    "category": "Funny",
+    "code": 2293,
+    "param": "BSYgAAABAgH/fgOACgoA8xQF/4wH//4HYf4IB/6uB7r+FQD3AACAACkiAAABAgH/GAOACgoA8xQG/4wH//4H/14H/wY9/wbTtAb+FwD3AACAACkkAAABAgH/GQOACgoA8hQG/4wH//4HCP+qBtr+CH3+1wb/FQD6AACAACkmAAABAgH/GQOACgoA8xQG/4wH//4H/waF9Qf/Vmb/B6L/FwD3AACAACkoAAABAgH/GQOACgoA8xQG/4wH//4H8VD/B2n/CP+RCP8PFQD2AACAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Rhythm",
+    "category": "Funny",
+    "code": 2227,
+    "param": "AykkAAABAAH/AACAFBQAgAEG/wAAAAD///8AAP8AiwD//38AAACAAACAAClAAgQBAAH/AACAFBQB5gQG/wYbBwf///8AAP8A/38AAP//EgDyAADZASlGAgQBAAH/AACAFBQB5gQG/wAAAAD///8AAP8A/38AAP//EADzAACAAQ==",
+    "scene_type": 2,
+    "cmd_version": 0
+   },
+   {
+    "name": "Blossom",
+    "category": "Funny",
+    "code": 2294,
+    "param": "BCkwAAABAAH//wCAFBQB8hQG/wAA/38AcP6aB3H/9Rf///8AFgD2AACAACkjAAABAAH//wCAFBQB8hQG/wAA/38AcP6aByz//hH+//8AFAD3AACAACklAAABAAH//wCAFBQB8hQG/wAA/38AcP6aB1z//wf3//8AFgD3AACAACk3AAABAAH//wCAFBQB8hQG/wAA/38AcP6aB1n/8wf///8AFAD3AACAAA==",
+    "scene_type": 2,
+    "cmd_version": 0
+   }
+  ]
+ }
+}

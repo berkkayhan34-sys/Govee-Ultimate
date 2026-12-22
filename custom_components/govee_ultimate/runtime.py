@@ -5,7 +5,7 @@ import asyncio
 import json
 import logging
 import random
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Sequence
 from enum import StrEnum
 from ipaddress import IPv4Address
 from pathlib import Path
@@ -13,10 +13,12 @@ from pathlib import Path
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
+from .ble import BLE_PRIMARY_SKUS, BleHub, BleLight, ble_mac_for_lan_id
 from .cloud_actions import CloudActions
-from .coexistence import CoexistenceActions
-from .core.lan_protocol import MAX_KELVIN, MIN_KELVIN, Discovery
+from .core.lan_protocol import MAX_KELVIN, MIN_KELVIN, RGB, Discovery
 from .core.session import LightSession
+from .effects import EffectStore
+from .lan_scenes import LanScene
 from .transports.lan import SCAN_RESPONSE_WINDOW, LanHub
 
 _LOGGER = logging.getLogger(__name__)
@@ -50,16 +52,33 @@ class Runtime:
         entry: ConfigEntry,
         interfaces: tuple[IPv4Address, ...],
         ranges: dict[str, tuple[int, int]],
+        lan_scenes: dict[str, dict[str, LanScene]],
     ) -> None:
+        self.entry_id = entry.entry_id
         self.hub = LanHub(interfaces, self._discover)
-        self.actions = CoexistenceActions(hass)
+        self.ble = BleHub(
+            hass,
+            lambda coro, name: entry.async_create_background_task(
+                hass, coro, name=name
+            ),
+            self._announce_ble,
+        )
+        self._ble_listeners: set[Callable[[BleLight], None]] = set()
+        self.effects = EffectStore(hass)
         self.lan_listener = LanListener.NO_IPV4
         self.devices: dict[str, LightSession] = {}
+        # The Wi-Fi lights' streamed effects in chosen colours (set_effect), by
+        # device id: (effect name, colours or None, speed or None).
+        self.flow_players: dict[
+            str,
+            Callable[[str, Sequence[RGB] | None, float | None], Awaitable[None]],
+        ] = {}
         self.cloud = CloudActions(hass, entry, self.devices)
         self._addresses: dict[IPv4Address, str] = {}
         self._announced: set[str] = set()
         self._listeners: set[Callable[[LightSession], None]] = set()
         self._ranges = ranges
+        self._lan_scenes = lan_scenes
         self._poll_task: asyncio.Task | None = None
         self._scan_failed = False
 
@@ -72,6 +91,10 @@ class Runtime:
         """Use the published LAN range unless the SKU has a narrower range."""
         return self._ranges.get(sku, (MIN_KELVIN, MAX_KELVIN))
 
+    def lan_scenes(self, sku: str) -> dict[str, LanScene]:
+        """The bundled Govee scenes a Wi-Fi light of this model plays itself (may be none)."""
+        return self._lan_scenes.get(sku, {})
+
     def known_model(self, sku: str) -> bool:
         """Whether the bundled catalogue has an entry for this model."""
         return sku in self._ranges
@@ -82,6 +105,27 @@ class Runtime:
         for identity in sorted(self._announced):
             listener(self.devices[identity])
         return lambda: self._listeners.discard(listener)
+
+    def listen_ble(self, listener: Callable[[BleLight], None]) -> Callable[[], None]:
+        """Subscribe to BLE-primary lights and replay existing ones."""
+        self._ble_listeners.add(listener)
+        for light in tuple(self.ble.lights.values()):
+            listener(light)
+        return lambda: self._ble_listeners.discard(listener)
+
+    def _announce_ble(self, light: BleLight) -> None:
+        for listener in tuple(self._ble_listeners):
+            listener(light)
+
+    def lan_for(self, light: BleLight) -> LightSession | None:
+        """The LAN session of the same physical light, if discovered."""
+        for session in self.devices.values():
+            if (
+                session.discovery.sku == light.sku
+                and ble_mac_for_lan_id(session.discovery.device_id) == light.address
+            ):
+                return session
+        return None
 
     def _discover(self, discovery: Discovery) -> None:
         identity = discovery.device_id
@@ -125,6 +169,11 @@ class Runtime:
     async def _refresh(self, device: LightSession) -> None:
         await device.refresh()
         identity = device.discovery.device_id
+        if device.discovery.sku in BLE_PRIMARY_SKUS:
+            # One physical light, one set of entities: the BLE session owns
+            # them and uses this LAN session only as a fallback.
+            self.ble.ensure(ble_mac_for_lan_id(identity), device.discovery.sku)
+            return
         if device.state is not None and identity not in self._announced:
             self._announced.add(identity)
             for listener in tuple(self._listeners):
@@ -145,9 +194,10 @@ class Runtime:
         )
 
     async def close(self) -> None:
-        """Stop polls and release the UDP listener."""
+        """Stop polls, BLE sessions and release the UDP listener."""
+        await self.ble.close()
         for device in self.devices.values():
-            device.disconnect()
+            await device.close()
         self.hub.close()
         if self._poll_task is not None:
             self._poll_task.cancel()
