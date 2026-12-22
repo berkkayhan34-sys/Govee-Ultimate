@@ -18,9 +18,9 @@ Order and acceptance come from §13 of the design specification and
 Rows keep the results of earlier versions. The current behavior is described in
 the [README](../README.md) and [architecture](architecture.md).
 
-Open work:
+[0.3.1](https://github.com/berkkayhan34-sys/Govee-Ultimate/releases/tag/v0.3.1) was published on 2026-12-22 from commit `2ca2c62` after [main branch validation](https://github.com/berkkayhan34-sys/Govee-Ultimate/actions/runs/50931892306) passed.
 
-- Publish 0.3.1.
+Open work:
 - Test other Govee models, several H60A6 lights at once and Bluetooth proxies.
 - Watch the H60A6 scenes that have not been seen on the light yet.
 - Verify account snapshots and the audio response of music modes.
