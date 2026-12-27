@@ -159,6 +159,13 @@ Its Govee scenes (the A3 upload, then `33 05 04` with the code) play
 this way with no Bluetooth connection. The status reply does not say
 which scene plays.
 
+It takes the app's segment colour frame the same way: `33 05 15 01`, the RGB
+bytes, five zero bytes, a little-endian segment mask, zeros and the XOR checksum.
+Watched on the strip on 2026-12-28: it has 5 segments in this frame (bits 0 to
+4), while the account data numbers 10. A mask with only bit 9 coloured the whole
+strip. Several frames in one `ptReal` message all take effect. Neighbouring
+segments blend into each other. The strip keeps the colours by itself.
+
 DIY activation uses the documented Platform API device-control endpoint
 with dynamic scene capability, instance `diyScene`, and the integer value
 from that target's returned catalogue. Sources are the

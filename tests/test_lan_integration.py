@@ -329,7 +329,8 @@ async def test_strip_in_sections(hass: HomeAssistant, monkeypatch) -> None:
         "3305150100ff00",
         "330515010000ff",
     ]
-    # Two segments of the ten for each section: 1 and 4, 2 and 5, 3.
-    assert [f[24:28] for f in frames] == ["c300", "0c03", "3000"]
+    # Sections 1 and 4, 2 and 5, 3. No bit past the fifth: the strip reads such a
+    # mask as all of it.
+    assert [f[24:28] for f in frames] == ["0900", "1200", "0400"]
     assert [hass.states.get(e).attributes["rgb_color"] for e in sections] == colours
     assert hass.states.get(strip.entity_id).attributes["color_mode"] == "rgb"
