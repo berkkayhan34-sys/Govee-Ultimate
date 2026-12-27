@@ -1,6 +1,12 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Changelog
 
+## 0.3.2
+
+- A Wi-Fi strip that drops off the network while it plays Rainbow or Fade goes
+  back to the effect when it returns. It used to stay in its own white or
+  colour until the effect was started again.
+
 ## 0.3.1
 
 The first release since 0.2.2. Version 0.3.0 was not published.
