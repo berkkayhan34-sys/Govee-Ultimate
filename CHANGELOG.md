@@ -1,6 +1,14 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Changelog
 
+## 0.4.0
+
+- The H612F strip can show several still colours. It has five section lights,
+  disabled by default. Enable all five and Home Control treats the strip as a
+  light made of zones, so an auto scene gives each section a colour. The strip
+  holds the colours itself; nothing is streamed. Disable a section light to go
+  back to one colour. This is a trial and has not been seen on a strip yet.
+
 ## 0.3.2
 
 - A Wi-Fi strip that drops off the network while it plays Rainbow or Fade goes

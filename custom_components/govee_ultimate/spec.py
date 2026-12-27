@@ -25,11 +25,13 @@ LIGHT_TEXT = {
         "zone_main": "Centre panel",
         "zone_background": "Ring",
         "segment": "Ring segment {number}",
+        "section": "Section {number}",
     },
     "tr": {
         "zone_main": "Orta panel",
         "zone_background": "Halka",
         "segment": "Halka bölümü {number}",
+        "section": "Bölüm {number}",
     },
 }
 

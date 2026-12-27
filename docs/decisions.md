@@ -71,6 +71,12 @@ başlangıç kararları.
 - **D-16 · Halka boyama.** Seçilen renk ışığa hemen uygulanır, ayrı bir Uygula
   düğmesi yoktur. Boyamadan sonra seçim temizlenir ve geri alma sunulur.
 
+- **D-17 · Şerit bölümleri (deneme).** Proje sahibi 2026-12-28'de otomatik
+  sahnelerde H612F'in Hue şeridi gibi birden çok sabit renk göstermesini istedi:
+  "Its a trial. we may rollback on this". Şerit beş bölümlüdür, renkleri kendisi
+  tutar, akış yoktur. Bölüm ışıkları varsayılan olarak kapalı gelir. Biri
+  kapatılınca şerit yeniden tek renkli olur.
+
 ## Faz girdileri
 
 - Faz 1: Govee’nin çevrimiçi LAN kılavuzu temel protokol için birincil

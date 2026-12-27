@@ -55,6 +55,9 @@
       "segment": {
         "name": "Ring segment {number}"
       },
+      "section": {
+        "name": "Section {number}"
+      },
       "main": {
         "state_attributes": {
           "effect": {
