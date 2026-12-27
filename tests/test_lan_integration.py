@@ -229,3 +229,73 @@ async def test_strip_plays_its_govee_scenes(hass: HomeAssistant, monkeypatch) ->
             {"lights": [entity_id], "effect": "Halloween", "rgb_colors": [[1, 2, 3]]},
             blocking=True,
         )
+
+
+async def test_strip_in_sections(hass: HomeAssistant, monkeypatch) -> None:
+    """With its section lights enabled the strip is a light made of zones, painted in one go."""
+    session = "custom_components.govee_ultimate.core.session."
+    monkeypatch.setattr(
+        "custom_components.govee_ultimate.runtime.SCAN_RESPONSE_WINDOW", 0
+    )
+    monkeypatch.setattr(session + "SETTLE_TIME", 0)
+    monkeypatch.setattr(session + "COMMAND_SPACING", 0)
+    init = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(init["flow_id"], {})
+    await hass.async_block_till_done()
+    entry = result["result"]
+    discovery = Discovery("00:11:AA:BB:CC:DD:EE:02", "H612F", IPv4Address("192.0.2.20"))
+    on = LightState(True, 50, (10, 20, 30), 0)
+
+    async def discover():
+        monkeypatch.setattr(entry.runtime_data.hub, "read", AsyncMock(return_value=on))
+        entry.runtime_data._discover(discovery)
+        await entry.runtime_data.poll()
+        await hass.async_block_till_done()
+
+    await discover()
+    (strip,) = hass.states.async_all(LIGHT_DOMAIN)
+    assert "zone_colors" not in strip.attributes, "one colour until they are enabled"
+    registry = er.async_get(hass)
+    sections = [
+        registry.async_get_entity_id(
+            "light", DOMAIN, f"{discovery.device_id}_segment_{index}"
+        )
+        for index in range(5)
+    ]
+    for entity_id in sections:
+        registry.async_update_entity(entity_id, disabled_by=None)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await discover()
+    strip = hass.states.get(strip.entity_id)
+    assert strip.attributes["entity_id"] == sections
+    assert len(strip.attributes["zone_colors"]) == 5
+
+    send = Mock()
+    monkeypatch.setattr(entry.runtime_data.hub, "send", send)
+    colours = [(255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 0, 0), (0, 255, 0)]
+    await asyncio.gather(
+        *(
+            hass.services.async_call(
+                LIGHT_DOMAIN,
+                "turn_on",
+                {"entity_id": entity_id, "rgb_color": list(rgb)},
+                blocking=True,
+            )
+            for entity_id, rgb in zip(sections, colours, strict=True)
+        )
+    )
+    commands = [json.loads(call.args[1])["msg"] for call in send.call_args_list]
+    assert [c["cmd"] for c in commands] == ["ptReal", "ptReal"]
+    frames = [base64.b64decode(f).hex() for f in commands[0]["data"]["command"]]
+    assert [f[:14] for f in frames] == [
+        "33051501ff0000",
+        "3305150100ff00",
+        "330515010000ff",
+    ]
+    # Two segments of the ten for each section: 1 and 4, 2 and 5, 3.
+    assert [f[24:28] for f in frames] == ["c300", "0c03", "3000"]
+    assert [hass.states.get(e).attributes["rgb_color"] for e in sections] == colours
+    assert hass.states.get(strip.entity_id).attributes["color_mode"] == "rgb"

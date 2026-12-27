@@ -49,6 +49,13 @@ The H612F's effect list has two kinds of entry:
   A light that misses a status poll is put into streaming mode again when it
   answers, because a restart ends that mode.
 
+The H612F can also be coloured in five sections (`sections.py`), each two of its
+ten segments. The colours go out as the app's segment colour frames through
+`ptReal` and the strip keeps them. Sections asked for within 50 ms are sent as one
+picture of the whole strip. The status reply does not contain section colours, so
+Home Assistant shows the last ones it sent; a change made in the Govee app is not
+seen.
+
 The status reply does not say which effect is playing. The effect shown is the
 last one started from Home Assistant.
 

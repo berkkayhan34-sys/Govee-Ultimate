@@ -55,6 +55,9 @@
       "segment": {
         "name": "Halka bölümü {number}"
       },
+      "section": {
+        "name": "Bölüm {number}"
+      },
       "main": {
         "state_attributes": {
           "effect": {

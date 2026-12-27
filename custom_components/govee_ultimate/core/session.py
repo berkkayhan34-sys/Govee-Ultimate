@@ -2,7 +2,7 @@
 """Per-device serialization and verification for Govee LAN."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import replace
 from ipaddress import IPv4Address
 from math import isfinite
@@ -28,7 +28,12 @@ DEVICE_TIMEOUT = 45.0
 STREAM_RESUME_GAP = 25.0
 TRANSITION_INTERVAL = 0.4
 MAX_TRANSITION_STEPS = 60
+WHITE: RGB = (255, 255, 255)
+GATHER_TIME = 0.05  # how long a section's colour waits for the other sections
 STREAM_FPS = 25  # watched on the H612F: faster is no smoother, slower steps
+
+type SectionFrames = Callable[[tuple[RGB, ...]], tuple[bytes, ...]]
+"""The Bluetooth-format frames that give a strip's sections these colours."""
 
 type Painter = Callable[[float], tuple[RGB, ...]]
 """The picture to show a number of seconds into a stream."""
@@ -67,6 +72,10 @@ class LightSession:
         self._restore_brightness: int | None = None
         self._stream: asyncio.Task | None = None
         self._resume_stream = False
+        self._asked: tuple[dict[int, RGB], int | None] | None = None
+        self._painting: asyncio.Task[None] | None = None
+        self.sections: tuple[RGB, ...] | None = None
+        """The still colours last given to a strip's sections; None once it shows anything else."""
         self.state: LightState | None = None
         self.last_command_result: str | None = None
         self.listeners: set[Callable[[], None]] = set()
@@ -79,6 +88,11 @@ class LightSession:
             and self._last_seen is not None
             and asyncio.get_running_loop().time() - self._last_seen < DEVICE_TIMEOUT
         )
+
+    @property
+    def whole_colour(self) -> RGB:
+        """The colour the light reports; white when it reports none (a white temperature)."""
+        return self.state.rgb if self.state and any(self.state.rgb) else WHITE
 
     def update_discovery(self, discovery: Discovery) -> None:
         """Discard state and cancel retries when the device moves endpoints."""
@@ -121,6 +135,10 @@ class LightSession:
 
     async def apply(self, intent: Intent, *, transition: float | None = None) -> None:
         """Apply the newest intent, with a paced fade when requested."""
+        if not intent.on:
+            self._asked = None
+        if intent.rgb is not None or intent.kelvin is not None:
+            self._asked = self.sections = None
         self._sequence += 1
         sequence = self._sequence
         self._superseded.set()
@@ -195,6 +213,46 @@ class LightSession:
         finally:
             self._notify()
 
+    async def paint_sections(
+        self,
+        colours: Mapping[int, RGB],
+        count: int,
+        encode: SectionFrames,
+        brightness: int | None = None,
+    ) -> None:
+        """Give some of a strip's ``count`` sections a still colour; the others keep theirs.
+
+        Sections asked for at the same moment (a scene sets each with a call of
+        its own) go to the light together, so it never shows a mix of the old
+        and the new colours. The light holds the colours itself. Its status
+        does not say them, so only the power-on is confirmed.
+        """
+        if self._asked is None or self._painting is None:
+            self._asked = ({}, None)
+            self._painting = asyncio.create_task(self._paint_asked(count, encode))
+        asked, level = self._asked
+        asked.update(colours)
+        self._asked = (asked, level if brightness is None else brightness)
+        await asyncio.shield(self._painting)
+
+    async def _paint_asked(self, count: int, encode: SectionFrames) -> None:
+        await asyncio.sleep(GATHER_TIME)
+        if self._asked is None:
+            return  # a newer command for the whole light took over
+        asked, brightness = self._asked
+        before = self.sections or (self.whole_colour,) * count
+        sections = tuple(asked.get(i, before[i]) for i in range(count))
+        packet = encode_frames(encode(sections))
+        level = encode_intent(Intent(on=True, brightness=brightness), needs_power=False)
+
+        async def run(discovery: Discovery, sequence: int, _: asyncio.Event) -> None:
+            # Nothing confirms the colours, so they are sent twice.
+            await self._send((*level, packet, packet), discovery, sequence=sequence)
+
+        # Kept from here on, so that sections asked for meanwhile add to them.
+        self.sections = sections
+        await self._after_power_on(run, already_on=True)
+
     async def play_frames(self, frames: tuple[bytes, ...]) -> None:
         """Turn the light on (confirmed), then hand it Bluetooth-format frames to run itself.
 
@@ -206,6 +264,7 @@ class LightSession:
         async def run(discovery: Discovery, sequence: int, _: asyncio.Event) -> None:
             await self._send((packet,), discovery, sequence=sequence)
 
+        self.sections = None
         await self._after_power_on(run)
 
     async def stream(self, painter: Painter) -> None:
@@ -229,14 +288,19 @@ class LightSession:
                     name=f"govee_ultimate stream {discovery.device_id}",
                 )
 
+        self.sections = None
         await self._after_power_on(run)
 
     async def _after_power_on(
         self,
         then: Callable[[Discovery, int, asyncio.Event], Awaitable[None]],
+        *,
+        already_on: bool = False,
     ) -> None:
+        # With already_on a light that reports itself on is not switched on first.
         # The power-on and what follows are one command: a newer command, even
         # one sent during the power-on, supersedes both.
+        self._asked = None
         self._sequence += 1
         sequence = self._sequence
         self._superseded.set()
@@ -250,7 +314,8 @@ class LightSession:
                 if not self._assigned:
                     raise OSError("Govee LAN device has no assigned address")
                 discovery = self.discovery
-                for attempt in range(2):
+                lit = self.online and self.state is not None and self.state.on
+                for attempt in range(0 if already_on and lit else 2):
                     if not await self._send(
                         self._encode(power), discovery, sequence=sequence
                     ):

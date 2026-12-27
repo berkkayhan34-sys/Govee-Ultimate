@@ -320,6 +320,69 @@ class TestLanSession(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(sent[again + 1].startswith("bb0020b0000a"))
         await light.close()
 
+    @staticmethod
+    def _frames(colours):
+        """Stand-in frames that spell the section colours."""
+        return tuple(bytes((i, *rgb)).ljust(20, b"\0") for i, rgb in enumerate(colours))
+
+    def painted(self, lan):
+        """The colours of every section packet sent, and the other commands' names."""
+        out = []
+        for _, m in lan.sent:
+            if m["cmd"] != "ptReal":
+                out.append(m["cmd"])
+                continue
+            frames = [base64.b64decode(c) for c in m["data"]["command"]]
+            out.append([tuple(f[1:4]) for f in frames])
+        return out
+
+    async def test_sections_asked_for_together_are_sent_together(self):
+        lan = FakeLan(ON)
+        light = self.session(lan, sku="H612F")
+        await light.refresh()
+        red, blue = (255, 0, 0), (0, 0, 255)
+        await asyncio.gather(
+            light.paint_sections({0: red}, 3, self._frames, 40),
+            light.paint_sections({2: blue}, 3, self._frames, 60),
+        )
+        whole = [red, ON.rgb, blue]
+        self.assertEqual(self.painted(lan), ["brightness", whole, whole])
+        self.assertEqual(lan.sent[0][1]["data"]["value"], 60)
+        self.assertEqual(light.sections, tuple(whole))
+        await light.paint_sections({1: blue}, 3, self._frames)
+        self.assertEqual(self.painted(lan)[3:], [[red, blue, blue]] * 2)
+
+    async def test_sections_switch_an_off_light_on_first_and_end_a_stream(self):
+        lan = FakeLan(OFF, ON)
+        light = self.session(lan, sku="H612F")
+        await light.refresh()
+        await light.paint_sections({0: (1, 2, 3)}, 1, self._frames)
+        self.assertEqual(self.painted(lan), ["turn", [(1, 2, 3)], [(1, 2, 3)]])
+        lan = FakeLan(ON)
+        light = await self.streaming(lan)
+        await light.paint_sections({0: (1, 2, 3)}, 1, self._frames)
+        names = [m["cmd"] for _, m in lan.sent]
+        self.assertEqual(names[-3:], ["razer", "ptReal", "ptReal"])
+        self.assertEqual(self.razer(lan)[-3], "bb0001b1000b")
+
+    async def test_a_colour_for_the_whole_light_replaces_the_sections(self):
+        whole = LightState(True, 70, (9, 9, 9), 0)
+        lan = FakeLan(ON, whole, whole)
+        light = self.session(lan, sku="H612F")
+        await light.refresh()
+        await light.paint_sections({0: (1, 2, 3)}, 2, self._frames)
+        await light.apply(Intent(on=True, brightness=70))
+        self.assertIsNotNone(light.sections, "a brightness keeps the colours")
+        asked = asyncio.create_task(
+            light.paint_sections({1: (4, 5, 6)}, 2, self._frames)
+        )
+        await asyncio.sleep(0)
+        sent = len(lan.sent)
+        await light.apply(Intent(on=True, rgb=(9, 9, 9)))
+        await asked
+        self.assertIsNone(light.sections)
+        self.assertNotIn("ptReal", [m["cmd"] for _, m in lan.sent[sent:]])
+
     async def test_closing_hands_a_streaming_light_back(self):
         lan = FakeLan(ON)
         light = await self.streaming(lan)
