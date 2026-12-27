@@ -46,6 +46,8 @@ The H612F's effect list has two kinds of entry:
 - **Streamed effects** (`flows.py`), Rainbow and Fade, are sent picture by
   picture, 25 a second, until another command arrives, the light reports that
   it is off, or the hub unloads. The streamed Rainbow replaces the light's own.
+  A light that misses a status poll is put into streaming mode again when it
+  answers, because a restart ends that mode.
 
 The status reply does not say which effect is playing. The effect shown is the
 last one started from Home Assistant.

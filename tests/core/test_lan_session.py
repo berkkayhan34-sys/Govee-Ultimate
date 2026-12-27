@@ -303,6 +303,23 @@ class TestLanSession(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(0.01)
         self.assertEqual(self.razer(lan), sent)
 
+    async def test_a_light_that_was_away_is_put_back_into_streaming(self):
+        lan = FakeLan(ON, ON, ON)
+        light = await self.streaming(lan)
+        arm = "bb0001b1010a"
+        with patch("core.session.STREAM_FPS", 1000):
+            await light.refresh()  # an ordinary poll
+            await asyncio.sleep(0.01)
+            self.assertEqual(self.razer(lan).count(arm), 1)
+            light._last_seen -= 60  # no reply for a minute: it may have restarted
+            await light.refresh()
+            await asyncio.sleep(0.01)
+        sent = self.razer(lan)
+        self.assertEqual(sent.count(arm), 2)
+        again = len(sent) - 1 - sent[::-1].index(arm)
+        self.assertTrue(sent[again + 1].startswith("bb0020b0000a"))
+        await light.close()
+
     async def test_closing_hands_a_streaming_light_back(self):
         lan = FakeLan(ON)
         light = await self.streaming(lan)

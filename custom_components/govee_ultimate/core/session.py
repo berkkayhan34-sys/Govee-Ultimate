@@ -23,6 +23,9 @@ from .lan_protocol import (
 COMMAND_SPACING = 0.1
 SETTLE_TIME = 1.0
 DEVICE_TIMEOUT = 45.0
+# A light silent for longer than this missed a status poll (one every 10 to 15
+# seconds). It may have restarted, which ends its streaming mode.
+STREAM_RESUME_GAP = 25.0
 TRANSITION_INTERVAL = 0.4
 MAX_TRANSITION_STEPS = 60
 STREAM_FPS = 25  # watched on the H612F: faster is no smoother, slower steps
@@ -63,6 +66,7 @@ class LightSession:
         self._superseded = asyncio.Event()
         self._restore_brightness: int | None = None
         self._stream: asyncio.Task | None = None
+        self._resume_stream = False
         self.state: LightState | None = None
         self.last_command_result: str | None = None
         self.listeners: set[Callable[[], None]] = set()
@@ -219,6 +223,7 @@ class LightSession:
             discovery: Discovery, sequence: int, superseded: asyncio.Event
         ) -> None:
             if await self._send((RAZER_ON,), discovery, sequence=sequence):
+                self._resume_stream = False
                 self._stream = asyncio.create_task(
                     self._run_stream(painter, discovery, sequence, superseded),
                     name=f"govee_ultimate stream {discovery.device_id}",
@@ -286,6 +291,11 @@ class LightSession:
                 and self.discovery == discovery
                 and (self.state is None or self.state.on)
             ):
+                if self._resume_stream:
+                    # Without this a light that restarted ignores the pictures
+                    # and shows its own white or colour until the next command.
+                    self._resume_stream = False
+                    self._io.send(discovery.host, RAZER_ON)
                 self._io.send(
                     discovery.host,
                     encode_razer_colours(painter(loop.time() - started)),
@@ -423,8 +433,11 @@ class LightSession:
         return True
 
     def _accept(self, state: LightState) -> None:
+        now = asyncio.get_running_loop().time()
+        if self._last_seen is not None and now - self._last_seen > STREAM_RESUME_GAP:
+            self._resume_stream = True
         self.state = state
-        self._last_seen = asyncio.get_running_loop().time()
+        self._last_seen = now
 
     def _notify(self) -> None:
         for listener in tuple(self.listeners):
