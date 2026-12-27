@@ -231,6 +231,40 @@ async def test_strip_plays_its_govee_scenes(hass: HomeAssistant, monkeypatch) ->
         )
 
 
+async def test_a_light_that_answers_during_an_unload_is_not_added(
+    hass: HomeAssistant, monkeypatch
+) -> None:
+    """Its entities would outlive the unload and block those of the next setup."""
+    monkeypatch.setattr(
+        "custom_components.govee_ultimate.runtime.SCAN_RESPONSE_WINDOW", 0
+    )
+    init = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(init["flow_id"], {})
+    await hass.async_block_till_done()
+    entry = result["result"]
+    runtime = entry.runtime_data
+    on = LightState(True, 50, (10, 20, 30), 0)
+    discovery = Discovery("00:11:AA:BB:CC:DD:EE:02", "H612F", IPv4Address("192.0.2.20"))
+    unload = hass.config_entries.async_unload_platforms
+
+    async def unload_then_answer(*args):
+        done = await unload(*args)
+        monkeypatch.setattr(runtime.hub, "read", AsyncMock(return_value=on))
+        runtime._discover(discovery)
+        await runtime.poll()
+        await hass.async_block_till_done()
+        return done
+
+    monkeypatch.setattr(
+        hass.config_entries, "async_unload_platforms", unload_then_answer
+    )
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.async_all(LIGHT_DOMAIN) == []
+
+
 async def test_strip_in_sections(hass: HomeAssistant, monkeypatch) -> None:
     """With its section lights enabled the strip is a light made of zones, painted in one go."""
     session = "custom_components.govee_ultimate.core.session."
@@ -295,7 +329,8 @@ async def test_strip_in_sections(hass: HomeAssistant, monkeypatch) -> None:
         "3305150100ff00",
         "330515010000ff",
     ]
-    # Two segments of the ten for each section: 1 and 4, 2 and 5, 3.
-    assert [f[24:28] for f in frames] == ["c300", "0c03", "3000"]
+    # Sections 1 and 4, 2 and 5, 3. No bit past the fifth: the strip reads such a
+    # mask as all of it.
+    assert [f[24:28] for f in frames] == ["0900", "1200", "0400"]
     assert [hass.states.get(e).attributes["rgb_color"] for e in sections] == colours
     assert hass.states.get(strip.entity_id).attributes["color_mode"] == "rgb"

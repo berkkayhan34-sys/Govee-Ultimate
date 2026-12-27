@@ -102,7 +102,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> boo
 
 async def async_unload_entry(hass: HomeAssistant, entry: GoveeConfigEntry) -> bool:
     """Unload the entity platforms and release the shared LAN listener."""
+    entry.runtime_data.unloading = True
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        entry.runtime_data.unloading = False
         return False
     effect_services.unregister(hass)
     entry.runtime_data.cloud.close()

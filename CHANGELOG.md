@@ -1,6 +1,13 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Changelog
 
+## 0.4.1
+
+- The H612F's section lights show their own colours. Version 0.4.0 addressed ten
+  segments where the strip takes five over Wi-Fi, which coloured all of it.
+- A light that answers while the integration is being reloaded no longer stays
+  unavailable until Home Assistant is restarted.
+
 ## 0.4.0
 
 - The H612F strip can show several still colours. It has five section lights,
