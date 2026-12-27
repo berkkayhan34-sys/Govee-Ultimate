@@ -1,6 +1,11 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Changelog
 
+## Unreleased
+
+- A light that answers while the integration is being reloaded no longer stays
+  unavailable until Home Assistant is restarted.
+
 ## 0.4.0
 
 - The H612F strip can show several still colours. It has five section lights,

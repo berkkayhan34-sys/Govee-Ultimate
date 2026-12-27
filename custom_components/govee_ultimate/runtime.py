@@ -80,6 +80,9 @@ class Runtime:
         self._ranges = ranges
         self._lan_scenes = lan_scenes
         self._poll_task: asyncio.Task | None = None
+        # Set while the platforms are unloaded: an entity added then would
+        # stay behind and block the same entity of the next setup.
+        self.unloading = False
         self._scan_failed = False
 
     @property
@@ -114,6 +117,8 @@ class Runtime:
         return lambda: self._ble_listeners.discard(listener)
 
     def _announce_ble(self, light: BleLight) -> None:
+        if self.unloading:
+            return
         for listener in tuple(self._ble_listeners):
             listener(light)
 
@@ -174,7 +179,11 @@ class Runtime:
             # them and uses this LAN session only as a fallback.
             self.ble.ensure(ble_mac_for_lan_id(identity), device.discovery.sku)
             return
-        if device.state is not None and identity not in self._announced:
+        if (
+            device.state is not None
+            and identity not in self._announced
+            and not self.unloading
+        ):
             self._announced.add(identity)
             for listener in tuple(self._listeners):
                 listener(device)
